@@ -8,6 +8,7 @@
   --pr-border: var(--border-color, #e7e5e4);
   --pr-text: var(--ink, #1c1917);
   --pr-muted: var(--ink-muted, #78716c);
+  --pr-q-text: var(--pr-text);
   --pr-accent: var(--primary, #b4652e);
   --pr-accent-soft: color-mix(in srgb, var(--pr-accent) 10%, transparent);
   --pr-good: #16a34a;
@@ -20,15 +21,17 @@
   padding: 3rem 1rem;
 }
 
-/* Dark mode: follows the site's theme switch, or the OS if none is set */
+/* Dark mode: follows the site's theme switch, or the OS if none is set.
+   Text colours are set directly (not via site variables) so question text is always white. */
 [data-theme='dark'] .practice-page,
 .dark .practice-page {
   --pr-bg: var(--bg, #0f0f10);
   --pr-surface: var(--surface, #18181a);
   --pr-subtle: var(--surface-2, #222225);
   --pr-border: var(--border-color, #2e2e32);
-  --pr-text: var(--ink, #f4f4f5);
-  --pr-muted: var(--ink-muted, #a1a1aa);
+  --pr-text: #ffffff;
+  --pr-q-text: #ffffff;
+  --pr-muted: #a1a1aa;
   --pr-good: #4ade80;
   --pr-bad: #f87171;
 }
@@ -39,8 +42,9 @@
     --pr-surface: var(--surface, #18181a);
     --pr-subtle: var(--surface-2, #222225);
     --pr-border: var(--border-color, #2e2e32);
-    --pr-text: var(--ink, #f4f4f5);
-    --pr-muted: var(--ink-muted, #a1a1aa);
+    --pr-text: #ffffff;
+    --pr-q-text: #ffffff;
+    --pr-muted: #a1a1aa;
     --pr-good: #4ade80;
     --pr-bad: #f87171;
   }
@@ -59,8 +63,15 @@
   max-width: 1200px;
 }
 
-.practice-inner--wide {
-  max-width: 820px;
+/* Questions view: use the whole practice area */
+.practice-page--questions {
+  padding: 1.5rem 1.5rem 3rem;
+}
+
+.practice-inner--full {
+  max-width: none;
+  width: 100%;
+  gap: 0;
 }
 
 .practice-title {
@@ -127,7 +138,7 @@
   width: 3rem;
   height: 3rem;
   flex-shrink: 0;
-  font-size: 1.4rem;
+  color: var(--pr-accent);
   background: var(--pr-subtle);
   border-radius: 10px;
 }
@@ -183,7 +194,7 @@
   place-items: center;
   width: 2.6rem;
   height: 2.6rem;
-  font-size: 1.3rem;
+  color: var(--pr-accent);
   background: var(--pr-subtle);
   border-radius: 10px;
 }
@@ -232,30 +243,43 @@
 .practice-card:focus-visible,
 .practice-topic:focus-visible,
 .pq-close-btn:focus-visible,
+.pq-filter:focus-visible,
 .pq-option:focus-visible,
 .pq-check-btn:focus-visible {
   outline: 2px solid var(--pr-accent);
   outline-offset: 2px;
 }
 
-/* ── Question practice ── */
+/* ── Question practice (fills the whole area, scrolls with the page) ── */
 .pq-panel {
+  width: 100%;
+  min-height: calc(100vh - 4.5rem);
+  display: flex;
+  flex-direction: column;
   background: var(--pr-surface);
   border: 1px solid var(--pr-border);
   border-radius: 12px;
-  overflow: hidden;
 }
 
 .pq-panel-header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 1rem;
-  padding: 0.8rem 1.2rem;
+  padding: 0.9rem 1.5rem;
+  background: var(--pr-surface);
   border-bottom: 1px solid var(--pr-border);
+  border-radius: 12px 12px 0 0;
 }
 
 .pq-close-btn {
-  padding: 0.35rem 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.4rem 0.85rem;
   background: transparent;
   color: var(--pr-text);
   border: 1px solid var(--pr-border);
@@ -274,24 +298,61 @@
 
 .pq-panel-title {
   flex: 1;
+  min-width: 0;
 }
 
 .pq-topic-tag {
-  font-size: 0.95rem;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--pr-text);
+}
+
+.pq-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.pq-filter {
+  padding: 0.3rem 0.8rem;
+  background: transparent;
+  color: var(--pr-text);
+  border: 1px solid var(--pr-border);
+  border-radius: 999px;
+  font-family: inherit;
+  font-size: 0.78rem;
   font-weight: 600;
+  text-transform: capitalize;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.pq-filter:hover {
+  border-color: var(--pr-accent);
+}
+
+.pq-filter--active {
+  background: var(--pr-accent);
+  border-color: var(--pr-accent);
+  color: #fff;
 }
 
 .pq-score {
+  margin-left: 0.4rem;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--pr-muted);
   white-space: nowrap;
 }
 
+/* No inner scroll box: the page itself scrolls */
 .pq-body {
-  padding: 1.2rem;
-  max-height: 75vh;
-  overflow-y: auto;
+  flex: 1;
+  width: 100%;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 1.75rem 1.5rem 2.5rem;
 }
 
 .pq-loading {
@@ -299,7 +360,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
-  padding: 3rem 1rem;
+  padding: 4rem 1rem;
   color: var(--pr-muted);
   font-size: 0.9rem;
 }
@@ -324,12 +385,19 @@
   flex-direction: column;
   align-items: center;
   gap: 0.5rem;
-  padding: 3rem 1rem;
+  padding: 4rem 1rem;
   text-align: center;
+  color: var(--pr-text);
 }
 
 .pq-empty-icon {
-  font-size: 2.2rem;
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  color: var(--pr-accent);
+  background: var(--pr-subtle);
+  border-radius: 50%;
 }
 
 .pq-empty p {
@@ -343,81 +411,103 @@
 }
 
 .pq-notice {
-  margin-bottom: 1rem;
-  padding: 0.6rem 0.9rem;
+  margin-bottom: 1.25rem;
+  padding: 0.7rem 1rem;
   background: var(--pr-accent-soft);
   border-radius: 8px;
-  font-size: 0.82rem;
+  font-size: 0.85rem;
   color: var(--pr-text);
 }
 
 .pq-question-list {
   display: flex;
   flex-direction: column;
-  gap: 1rem;
+  gap: 1.25rem;
 }
 
 .pq-question-card {
-  padding: 1.1rem;
+  padding: 1.4rem 1.5rem;
   background: var(--pr-bg);
   border: 1px solid var(--pr-border);
-  border-radius: 10px;
+  border-radius: 12px;
 }
 
 .pq-q-header {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 0.6rem;
-  margin-bottom: 0.6rem;
+  margin-bottom: 0.75rem;
+}
+
+.pq-q-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .pq-q-num {
-  padding: 0.15rem 0.55rem;
+  padding: 0.15rem 0.6rem;
   background: var(--pr-accent-soft);
   color: var(--pr-accent);
   border-radius: 999px;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
 .pq-q-result {
-  font-size: 0.8rem;
-  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.15rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 700;
 }
 
 .pq-q-result.correct {
   color: var(--pr-good);
+  background: color-mix(in srgb, var(--pr-good) 12%, transparent);
 }
 
 .pq-q-result.wrong {
   color: var(--pr-bad);
+  background: color-mix(in srgb, var(--pr-bad) 12%, transparent);
 }
 
+.pq-q-result.unsolved {
+  color: var(--pr-muted);
+  background: var(--pr-subtle);
+}
+
+/* Question text: always high-contrast (white in dark mode) */
 .pq-q-text {
-  margin: 0 0 0.85rem;
-  font-size: 0.95rem;
+  margin: 0 0 1rem;
+  font-size: 1.05rem;
   font-weight: 600;
-  line-height: 1.55;
+  line-height: 1.6;
+  color: var(--pr-q-text);
+  white-space: pre-wrap;
 }
 
 .pq-options {
-  display: flex;
-  flex-direction: column;
-  gap: 0.45rem;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
 }
 
 .pq-option {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
+  gap: 0.7rem;
   width: 100%;
-  padding: 0.55rem 0.85rem;
+  padding: 0.7rem 0.95rem;
   background: var(--pr-surface);
   color: var(--pr-text);
   border: 1px solid var(--pr-border);
-  border-radius: 8px;
+  border-radius: 10px;
   font-family: inherit;
-  font-size: 0.88rem;
+  font-size: 0.92rem;
   text-align: left;
   cursor: pointer;
   transition: border-color 0.15s, background 0.15s;
@@ -448,19 +538,19 @@
 }
 
 .pq-opt-dim {
-  opacity: 0.5;
+  opacity: 0.55;
 }
 
 .pq-opt-letter {
   display: grid;
   place-items: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   flex-shrink: 0;
   background: var(--pr-subtle);
   color: var(--pr-muted);
   border-radius: 50%;
-  font-size: 0.76rem;
+  font-size: 0.78rem;
   font-weight: 700;
 }
 
@@ -471,17 +561,17 @@
 .pq-check-row {
   display: flex;
   justify-content: flex-end;
-  margin-top: 0.75rem;
+  margin-top: 1rem;
 }
 
 .pq-check-btn {
-  padding: 0.45rem 1.1rem;
+  padding: 0.5rem 1.25rem;
   background: var(--pr-accent);
   color: #fff;
   border: none;
   border-radius: 8px;
   font-family: inherit;
-  font-size: 0.85rem;
+  font-size: 0.88rem;
   font-weight: 600;
   cursor: pointer;
   transition: opacity 0.15s;
@@ -497,13 +587,14 @@
 }
 
 .pq-explanation {
-  margin-top: 0.75rem;
-  padding: 0.65rem 0.9rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
   background: var(--pr-subtle);
+  color: var(--pr-text);
   border-left: 3px solid var(--pr-accent);
   border-radius: 0 8px 8px 0;
-  font-size: 0.84rem;
-  line-height: 1.55;
+  font-size: 0.9rem;
+  line-height: 1.6;
 }
 
 .pq-explanation.dim {
@@ -523,6 +614,22 @@
 
   .practice-topic-grid {
     grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+
+  .practice-page--questions {
+    padding: 0.75rem 0.75rem 2rem;
+  }
+
+  .pq-panel-header {
+    padding: 0.75rem 1rem;
+  }
+
+  .pq-body {
+    padding: 1.25rem 1rem 2rem;
+  }
+
+  .pq-options {
+    grid-template-columns: 1fr;
   }
 }
 

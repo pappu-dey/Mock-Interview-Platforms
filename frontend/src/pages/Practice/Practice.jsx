@@ -1,7 +1,8 @@
 /**
  * Practice.jsx — Placement Practice Hub (DB-connected)
  * Category cards are stacked; selecting one shows its topics on the left;
- * selecting a topic opens the question practice view.
+ * selecting a topic opens the question practice view, which fills the whole
+ * practice area and scrolls with the page (no inner scroll box).
  * Styling uses a single accent and follows the site's light/dark theme (see Practice.css).
  */
 
@@ -19,11 +20,43 @@ const CATEGORY_DB_MAP = {
   technical: 'Technical',
 }
 
+/* ─── Inline SVG icons ──────────────────────────────────────────────────── */
+const ICON_PATHS = {
+  calculator: 'M5 3h14v18H5zM8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
+  book: 'M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-3 3v13a2 2 0 0 1 2-2h7z',
+  code: 'M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16',
+  inbox: 'M3 13l3-8h12l3 8M3 13v6h18v-6M3 13h5l1 3h6l1-3h5',
+  back: 'M19 12H5M11 6l-6 6 6 6',
+  check: 'M5 12l5 5 9-10',
+  close: 'M6 6l12 12M18 6L6 18',
+  alert: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20M12 7v6M12 17h.01',
+}
+
+function Icon({ name, size = 20, strokeWidth = 2 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={strokeWidth}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      <path d={ICON_PATHS[name] || ICON_PATHS.alert} />
+    </svg>
+  )
+}
+
 const CATEGORIES = [
   {
     id: 'aptitude',
     label: 'Quantitative Aptitude',
-    icon: '📐',
+    icon: 'calculator',
     items: [
       'Problems on Trains', 'Time and Distance', 'Height and Distance',
       'Time and Work', 'Simple Interest', 'Compound Interest',
@@ -41,7 +74,7 @@ const CATEGORIES = [
   {
     id: 'reasoning',
     label: 'Logical Reasoning',
-    icon: '🧠',
+    icon: 'bulb',
     items: [
       'Number Series', 'Letter and Symbol Series', 'Verbal Classification',
       'Essential Part', 'Analogies', 'Artificial Language',
@@ -55,7 +88,7 @@ const CATEGORIES = [
   {
     id: 'english',
     label: 'Verbal & English',
-    icon: '📚',
+    icon: 'book',
     items: [
       'Spotting Errors', 'Synonyms', 'Antonyms', 'Selecting Words',
       'Spellings', 'Sentence Formation', 'Ordering of Words',
@@ -68,7 +101,7 @@ const CATEGORIES = [
   {
     id: 'technical',
     label: 'Technical & CS Basics',
-    icon: '💻',
+    icon: 'code',
     items: [
       'Python Interview Questions', 'C Programming Interview Questions',
       'Data Structure Basics', '.NET Interview Questions',
@@ -132,6 +165,11 @@ function QuestionPractice({ topic, categoryId, onClose }) {
   const [statusFilter, setStatusFilter] = useState('all') // 'all' | 'unsolved' | 'solved'
 
   const dbCategory = CATEGORY_DB_MAP[categoryId] || ''
+
+  // Start each topic at the top of the page
+  useEffect(() => {
+    window.scrollTo({ top: 0 })
+  }, [topic])
 
   useEffect(() => {
     let cancelled = false
@@ -229,35 +267,23 @@ function QuestionPractice({ topic, categoryId, onClose }) {
       })
     : null
 
-  const handleBack = useCallback(() => {
-    onClose()
-  }, [onClose])
-
   return (
     <div className="pq-panel">
       <div className="pq-panel-header">
-        <button className="pq-close-btn" onClick={handleBack}>← Back</button>
+        <button className="pq-close-btn" onClick={onClose}>
+          <Icon name="back" size={16} /> Back
+        </button>
         <div className="pq-panel-title">
           <span className="pq-topic-tag">{topic}</span>
         </div>
         {questions && questions.length > 0 && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+          <div className="pq-toolbar">
             {['all', 'unsolved', 'solved'].map((f) => (
               <button
                 key={f}
                 type="button"
+                className={`pq-filter ${statusFilter === f ? 'pq-filter--active' : ''}`}
                 onClick={() => setStatusFilter(f)}
-                style={{
-                  padding: '0.25rem 0.65rem',
-                  borderRadius: '999px',
-                  border: '1px solid var(--border-color, #ddd)',
-                  background: statusFilter === f ? 'var(--accent, #E4A16A)' : 'transparent',
-                  color: statusFilter === f ? '#fff' : 'inherit',
-                  fontSize: '0.78rem',
-                  fontWeight: 600,
-                  cursor: 'pointer',
-                  textTransform: 'capitalize',
-                }}
               >
                 {f}
               </button>
@@ -277,7 +303,7 @@ function QuestionPractice({ topic, categoryId, onClose }) {
 
         {questions !== null && questions.length === 0 && (
           <div className="pq-empty">
-            <span className="pq-empty-icon">📭</span>
+            <span className="pq-empty-icon"><Icon name="inbox" size={34} /></span>
             {loadError === 'fetch_failed' ? (
               <p>Couldn't reach the server. Check that the backend is running on port 8080.</p>
             ) : (
@@ -311,16 +337,14 @@ function QuestionPractice({ topic, categoryId, onClose }) {
                 <div key={q.id} className={`pq-question-card ${isRevealed ? 'pq-revealed' : ''}`}>
                   <div className="pq-q-header">
                     <span className="pq-q-num">Q{qi + 1}</span>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-                      <span
-                        className={`pq-q-result ${isSolved ? 'correct' : ''}`}
-                        style={!isSolved ? { background: 'rgba(148,163,184,0.16)', color: '#64748b' } : undefined}
-                      >
+                    <div className="pq-q-badges">
+                      <span className={`pq-q-result ${isSolved ? 'correct' : 'unsolved'}`}>
                         {isSolved ? 'SOLVED' : 'UNSOLVED'}
                       </span>
                       {isRevealed && (
                         <span className={`pq-q-result ${userPick === q.answer ? 'correct' : 'wrong'}`}>
-                          {userPick === q.answer ? '✓ Correct' : '✗ Incorrect'}
+                          <Icon name={userPick === q.answer ? 'check' : 'close'} size={13} strokeWidth={3} />
+                          {userPick === q.answer ? 'Correct' : 'Incorrect'}
                         </span>
                       )}
                     </div>
@@ -386,11 +410,11 @@ export default function Practice() {
 
   const activeCategory = CATEGORIES.find((c) => c.id === activeId) || null
 
+  // A topic is open: questions take over the whole practice area
   if (activeTopic && activeCategory) {
     return (
-      <div className="practice-page">
-        <div className="practice-inner practice-inner--wide">
-          <h1 className="practice-title">Practice</h1>
+      <div className="practice-page practice-page--questions">
+        <div className="practice-inner practice-inner--full">
           <QuestionPractice
             topic={activeTopic}
             categoryId={activeCategory.id}
@@ -412,7 +436,7 @@ export default function Practice() {
           {activeCategory && (
             <section className="practice-panel" key={activeCategory.id}>
               <header className="practice-panel__header">
-                <span className="practice-panel__icon">{activeCategory.icon}</span>
+                <span className="practice-panel__icon"><Icon name={activeCategory.icon} size={22} /></span>
                 <div>
                   <h2>{activeCategory.label}</h2>
                   <p>{activeCategory.items.length} topics — pick one to start</p>
@@ -440,7 +464,7 @@ export default function Practice() {
                 onClick={() => setActiveId(cat.id)}
                 aria-pressed={activeId === cat.id}
               >
-                <span className="practice-card__icon">{cat.icon}</span>
+                <span className="practice-card__icon"><Icon name={cat.icon} size={24} /></span>
                 <span className="practice-card__text">
                   <span className="practice-card__label">{cat.label}</span>
                   <span className="practice-card__count">{cat.items.length} topics</span>
