@@ -1,7 +1,7 @@
 /**
  * pages/Admin/AdminPanel.jsx
  * ─────────────────────────────────────────────────────────────────────────────
- * Protected Admin Panel — accessible ONLY to test@test.com
+ * Protected Admin Panel — accessible only to users with the ADMIN role.
  * Route guard in App.jsx is the primary lock; this component re-validates
  * on mount as a secondary security layer.
  */
@@ -13,32 +13,41 @@ import {
   CompaniesSection,
   QuestionsBankSection,
 } from './AdminContentSections'
+import Icon from './Icon'
 import './AdminPanel.css'
 
 const NAV_ITEMS = [
   // ── Dashboard ──
-  { id: 'overview',    icon: '🏠', label: 'Overview',       badge: null,  group: 'main'    },
-  { id: 'users',       icon: '👥', label: 'Users',          badge: null,  group: 'main'    },
-  { id: 'interviews',  icon: '🎯', label: 'Interviews',     badge: null,  group: 'main', badgeColor: 'green' },
-  { id: 'analytics',  icon: '📊', label: 'Analytics',      badge: null,  group: 'main'    },
-  { id: 'reports',    icon: '📋', label: 'Reports',         badge: null,  group: 'main'    },
-  { id: 'settings',   icon: '⚙️', label: 'Settings',        badge: null,  group: 'main'    },
+  { id: 'overview',     icon: 'home',      label: 'Overview',       group: 'main' },
+  { id: 'users',        icon: 'users',     label: 'Users',          group: 'main' },
+  { id: 'interviews',   icon: 'target',    label: 'Interviews',     group: 'main', badgeColor: 'green' },
+  { id: 'analytics',    icon: 'chart',     label: 'Analytics',      group: 'main' },
+  { id: 'reports',      icon: 'clipboard', label: 'Reports',        group: 'main' },
+  { id: 'settings',     icon: 'settings',  label: 'Settings',       group: 'main' },
   // ── Content Management ──
-  { id: 'allQuestions', icon: '❓', label: 'Questions Bank', badge: null, group: 'content' },
-  { id: 'companies',  icon: '🏢', label: 'Companies',       badge: null,  group: 'content' },
-  { id: 'aptitude',   icon: '📐', label: 'Aptitude Qs',     badge: null,  group: 'content' },
-  { id: 'reasoning',  icon: '🧠', label: 'Reasoning Qs',    badge: null,  group: 'content' },
-  { id: 'generalQs',  icon: '💬', label: 'General Qs',      badge: null,  group: 'content' },
-  { id: 'javaQs',     icon: '☕', label: 'Java Interview',  badge: null,  group: 'content' },
-  { id: 'sqlQs',      icon: '🗄️', label: 'SQL Interview',   badge: null,  group: 'content' },
+  { id: 'allQuestions', icon: 'help',       label: 'Questions Bank', group: 'content' },
+  { id: 'companies',    icon: 'building',   label: 'Companies',      group: 'content' },
+  { id: 'aptitude',     icon: 'calculator', label: 'Aptitude Qs',    group: 'content' },
+  { id: 'reasoning',    icon: 'bulb',       label: 'Reasoning Qs',   group: 'content' },
+  { id: 'generalQs',    icon: 'chat',       label: 'General Qs',     group: 'content' },
+  { id: 'javaQs',       icon: 'coffee',     label: 'Java Interview', group: 'content' },
+  { id: 'sqlQs',        icon: 'database',   label: 'SQL Interview',  group: 'content' },
 ]
+
+// Backend activity items only tell us a colour, so we pick a matching icon.
+const ACTIVITY_ICONS = {
+  green: 'checkCircle',
+  orange: 'users',
+  red: 'ban',
+  blue: 'target',
+  purple: 'star',
+}
 
 // ─── Helper: initials from name ────────────────────────────────────────────────
 function initials(name) {
-  return name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
+  return (name || '?').split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2)
 }
 
-// ─── Shared chip colours for stats ─────────────────────────────────────────────
 function StatusBadge({ status }) {
   return (
     <span className={`admin-table__badge ${status}`}>
@@ -55,35 +64,35 @@ function RoleBadge({ role }) {
 function OverviewSection({ onAddQuestion, dashboardStats, weeklyActivity, recentActivity }) {
   const maxChart = Math.max(1, ...weeklyActivity.map((day) => Math.max(day.users, day.interviews)))
   const cards = [
-    { icon: '👥', color: 'orange', label: 'Total Users', value: dashboardStats.totalUsers },
-    { icon: '🎯', color: 'green', label: 'Interview Sessions', value: dashboardStats.totalSessions },
-    { icon: '⚡', color: 'blue', label: 'Active Sessions', value: dashboardStats.activeSessions },
-    { icon: '🏆', color: 'purple', label: 'Average Score', value: `${dashboardStats.averageScore}%` },
+    { icon: 'users',  color: 'orange', label: 'Total Users',        value: dashboardStats.totalUsers },
+    { icon: 'target', color: 'green',  label: 'Interview Sessions', value: dashboardStats.totalSessions },
+    { icon: 'bolt',   color: 'blue',   label: 'Active Sessions',    value: dashboardStats.activeSessions },
+    { icon: 'trophy', color: 'purple', label: 'Average Score',      value: `${dashboardStats.averageScore}%` },
   ]
 
   return (
     <>
       {/* Stat Cards */}
       <div className="admin-stats-grid">
-        {cards.map((s, i) => (
-          <div key={i} className="admin-stat-card" style={{ animationDelay: `${i * 80}ms` }}>
-            <div className="admin-stat-card__shimmer" />
+        {cards.map((s) => (
+          <div key={s.label} className="admin-stat-card">
             <div className="admin-stat-card__top">
-              <div className={`admin-stat-card__icon ${s.color}`}>{s.icon}</div>
+              <div className={`admin-stat-card__icon ${s.color}`}><Icon name={s.icon} size={22} /></div>
             </div>
-            <div className="admin-stat-card__value">{s.value}</div>
-            <div className="admin-stat-card__label">{s.label}</div>
+            <div className="admin-stat-card__text">
+              <div className="admin-stat-card__value">{s.value}</div>
+              <div className="admin-stat-card__label">{s.label}</div>
+            </div>
           </div>
         ))}
       </div>
 
       {/* Chart + Activity */}
       <div className="admin-grid-2">
-        {/* Chart */}
         <div className="admin-card">
           <div className="admin-card__header">
             <div>
-              <div className="admin-card__title">📈 Weekly Activity</div>
+              <div className="admin-card__title"><Icon name="trend" /> Weekly Activity</div>
               <div className="admin-card__subtitle">Users & interviews — last 7 days</div>
             </div>
           </div>
@@ -92,49 +101,48 @@ function OverviewSection({ onAddQuestion, dashboardStats, weeklyActivity, recent
               {weeklyActivity.map((d, i) => (
                 <div key={i} className="admin-chart__bar-wrap">
                   <div
-                    className="admin-chart__bar secondary"
-                    style={{ height: `${(d.interviews / maxChart) * 100}%`, animationDelay: `${i * 60}ms` }}
-                    title={`Interviews: ${d.interviews}`}
+                    className="admin-chart__bar"
+                    style={{ height: `${(d.users / maxChart) * 100}%` }}
+                    title={`Users: ${d.users}`}
                   />
                   <div
-                    className="admin-chart__bar"
-                    style={{ height: `${(d.users / maxChart) * 100}%`, animationDelay: `${i * 60 + 30}ms` }}
-                    title={`Users: ${d.users}`}
+                    className="admin-chart__bar secondary"
+                    style={{ height: `${(d.interviews / maxChart) * 100}%` }}
+                    title={`Interviews: ${d.interviews}`}
                   />
                 </div>
               ))}
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-around', marginTop: 6 }}>
+            <div style={{ display: 'flex', marginTop: 8, gap: 10, padding: '0 4px' }}>
               {weeklyActivity.map((d, i) => (
-                <div key={i} className="admin-chart__label">{d.label}</div>
+                <div key={i} className="admin-chart__label" style={{ flex: 1 }}>{d.label}</div>
               ))}
             </div>
             <div className="admin-chart-legend">
-              <div className="admin-chart-legend__item">
-                <span className="admin-chart-legend__dot orange" /> Users
-              </div>
-              <div className="admin-chart-legend__item">
-                <span className="admin-chart-legend__dot purple" /> Interviews
-              </div>
+              <div className="admin-chart-legend__item"><span className="admin-chart-legend__dot orange" /> Users</div>
+              <div className="admin-chart-legend__item"><span className="admin-chart-legend__dot purple" /> Interviews</div>
             </div>
           </div>
         </div>
 
-        {/* Activity */}
         <div className="admin-card">
           <div className="admin-card__header">
-            <div className="admin-card__title">🔔 Recent Activity</div>
+            <div className="admin-card__title"><Icon name="bell" /> Recent Activity</div>
           </div>
-          <div className="admin-card__body" style={{ padding: '10px 20px' }}>
+          <div className="admin-card__body">
             <div className="admin-activity">
-              {recentActivity.map((a, i) => (
-                <div key={a.id} className="admin-activity__item" style={{ animationDelay: `${i * 60}ms` }}>
-                  <div className={`admin-activity__icon ${a.color}`}>{a.icon}</div>
+              {recentActivity.length === 0 && (
+                <div style={{ fontSize: 13, color: 'var(--ad-text-2)', padding: '12px 0' }}>Nothing new yet.</div>
+              )}
+              {recentActivity.map((a) => (
+                <div key={a.id} className="admin-activity__item">
+                  <div className={`admin-activity__icon ${a.color}`}>
+                    <Icon name={ACTIVITY_ICONS[a.color] || 'activity'} size={16} />
+                  </div>
                   <div className="admin-activity__text">
                     <strong>{a.text}</strong>
                     <span>{a.time ? new Date(a.time).toLocaleString() : ''}</span>
                   </div>
-                  <div className="admin-activity__time">{a.time}</div>
                 </div>
               ))}
             </div>
@@ -146,20 +154,17 @@ function OverviewSection({ onAddQuestion, dashboardStats, weeklyActivity, recent
       <div className="admin-grid-3">
         <div className="admin-card">
           <div className="admin-card__header">
-            <div className="admin-card__title">📊 Platform Metrics</div>
+            <div className="admin-card__title"><Icon name="chart" /> Platform Metrics</div>
           </div>
           <div className="admin-card__body">
             {[
-              { icon: '🎓', label: 'Students', val: dashboardStats.students },
-              { icon: '🏢', label: 'Company Profiles', val: dashboardStats.totalCompanies },
-              { icon: '❓', label: 'Questions', val: dashboardStats.totalQuestions },
-              { icon: '👥', label: 'Active Users', val: dashboardStats.activeUsers },
-            ].map((m, i) => (
-              <div key={i} className="admin-metric-row">
-                <div className="admin-metric-row__label">
-                  <span>{m.icon}</span>
-                  <span>{m.label}</span>
-                </div>
+              { icon: 'graduation', label: 'Students',         val: dashboardStats.students },
+              { icon: 'building',   label: 'Company Profiles', val: dashboardStats.totalCompanies },
+              { icon: 'help',       label: 'Questions',        val: dashboardStats.totalQuestions },
+              { icon: 'users',      label: 'Active Users',     val: dashboardStats.activeUsers },
+            ].map((m) => (
+              <div key={m.label} className="admin-metric-row">
+                <div className="admin-metric-row__label"><Icon name={m.icon} size={16} /><span>{m.label}</span></div>
                 <div className="admin-metric-row__bar-wrap">
                   <div className="admin-metric-row__bar-fill" style={{ width: `${Math.min(100, dashboardStats.totalUsers ? (m.val / dashboardStats.totalUsers) * 100 : 0)}%` }} />
                 </div>
@@ -171,20 +176,17 @@ function OverviewSection({ onAddQuestion, dashboardStats, weeklyActivity, recent
 
         <div className="admin-card">
           <div className="admin-card__header">
-            <div className="admin-card__title">⚡ Interview Stats</div>
+            <div className="admin-card__title"><Icon name="bolt" /> Interview Stats</div>
           </div>
           <div className="admin-card__body">
             {[
-              { icon: '✅', label: 'Completed', val: dashboardStats.completedSessions, percent: dashboardStats.totalSessions ? dashboardStats.completedSessions / dashboardStats.totalSessions * 100 : 0 },
-              { icon: '🎯', label: 'Active', val: dashboardStats.activeSessions, percent: dashboardStats.totalSessions ? dashboardStats.activeSessions / dashboardStats.totalSessions * 100 : 0 },
-              { icon: '📊', label: 'Total', val: dashboardStats.totalSessions, percent: dashboardStats.totalSessions ? 100 : 0 },
-              { icon: '🌟', label: 'Avg. Score', val: `${dashboardStats.averageScore} / 100`, percent: dashboardStats.averageScore },
-            ].map((m, i) => (
-              <div key={i} className="admin-metric-row">
-                <div className="admin-metric-row__label">
-                  <span>{m.icon}</span>
-                  <span>{m.label}</span>
-                </div>
+              { icon: 'checkCircle', label: 'Completed',  val: dashboardStats.completedSessions, percent: dashboardStats.totalSessions ? dashboardStats.completedSessions / dashboardStats.totalSessions * 100 : 0 },
+              { icon: 'target',      label: 'Active',     val: dashboardStats.activeSessions,    percent: dashboardStats.totalSessions ? dashboardStats.activeSessions / dashboardStats.totalSessions * 100 : 0 },
+              { icon: 'chart',       label: 'Total',      val: dashboardStats.totalSessions,     percent: dashboardStats.totalSessions ? 100 : 0 },
+              { icon: 'star',        label: 'Avg. Score', val: `${dashboardStats.averageScore} / 100`, percent: dashboardStats.averageScore },
+            ].map((m) => (
+              <div key={m.label} className="admin-metric-row">
+                <div className="admin-metric-row__label"><Icon name={m.icon} size={16} /><span>{m.label}</span></div>
                 <div className="admin-metric-row__bar-wrap">
                   <div className="admin-metric-row__bar-fill" style={{ width: `${m.percent}%` }} />
                 </div>
@@ -196,23 +198,14 @@ function OverviewSection({ onAddQuestion, dashboardStats, weeklyActivity, recent
 
         <div className="admin-card">
           <div className="admin-card__header">
-            <div className="admin-card__title">🚀 Quick Actions</div>
+            <div className="admin-card__title"><Icon name="compass" /> Quick Actions</div>
           </div>
           <div className="admin-card__body">
             <div className="admin-quick-actions">
-              {[
-                { icon: '❓', label: 'Add Question', onClick: onAddQuestion },
-              ].map((a, i) => (
-                <button
-                  key={i}
-                  className="admin-qa-btn"
-                  id={`admin-qa-${a.label.toLowerCase().replace(/\s/g,'-')}`}
-                  onClick={a.onClick}
-                >
-                  <span className="admin-qa-btn__icon">{a.icon}</span>
-                  <span className="admin-qa-btn__label">{a.label}</span>
-                </button>
-              ))}
+              <button className="admin-qa-btn" id="admin-qa-add-question" onClick={onAddQuestion}>
+                <Icon name="plus" size={22} />
+                <span className="admin-qa-btn__label">Add Question</span>
+              </button>
             </div>
           </div>
         </div>
@@ -223,7 +216,7 @@ function OverviewSection({ onAddQuestion, dashboardStats, weeklyActivity, recent
 
 // ─── Users Section ────────────────────────────────────────────────────────────
 function UsersSection({ users, onRefresh, showToast, adminEmail }) {
-  const [search, setSearch]       = useState('')
+  const [search, setSearch] = useState('')
   const [filterRole, setFilterRole] = useState('all')
   const [filterStatus, setFilterStatus] = useState('all')
   const [updating, setUpdating] = useState(null)
@@ -244,7 +237,7 @@ function UsersSection({ users, onRefresh, showToast, adminEmail }) {
         body: JSON.stringify({ active: !user.active }),
       })
       await onRefresh()
-      showToast(`User ${user.active ? 'deactivated' : 'activated'} ✓`)
+      showToast(`User ${user.active ? 'deactivated' : 'activated'}`)
     } catch (error) {
       showToast(error.message || 'Unable to update user status')
     } finally {
@@ -256,7 +249,7 @@ function UsersSection({ users, onRefresh, showToast, adminEmail }) {
     <div className="admin-card">
       <div className="admin-card__header">
         <div>
-          <div className="admin-card__title">👥 User Management</div>
+          <div className="admin-card__title"><Icon name="users" /> User Management</div>
           <div className="admin-card__subtitle">{filtered.length} of {users.length} users shown</div>
         </div>
         <button
@@ -264,70 +257,30 @@ function UsersSection({ users, onRefresh, showToast, adminEmail }) {
           id="admin-export-users-btn"
           onClick={() => downloadCsv('users.csv', [['Name', 'Email', 'Role', 'Status', 'Joined'], ...users.map((user) => [user.name, user.email, user.role, user.active ? 'Active' : 'Inactive', user.joined])])}
         >
-          ↓ Export CSV
+          <Icon name="download" size={14} /> Export CSV
         </button>
       </div>
 
       {/* Filters */}
-      <div style={{ padding: '12px 20px', borderBottom: '1px solid var(--ad-border)', display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <input
-          id="admin-user-search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="🔍  Search users…"
-          style={{
-            flex: 1,
-            minWidth: 160,
-            background: 'var(--ad-glass)',
-            border: '1px solid var(--ad-glass-bd)',
-            color: 'var(--ad-text)',
-            borderRadius: 8,
-            padding: '8px 14px',
-            fontSize: 13,
-            fontFamily: 'Inter, sans-serif',
-            outline: 'none',
-          }}
-        />
-        {['all','student','company'].map((r) => (
-          <button
-            key={r}
-            onClick={() => setFilterRole(r)}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 8,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              fontFamily: 'Inter, sans-serif',
-              border: '1px solid',
-              transition: 'all 0.2s ease',
-              background: filterRole === r ? 'var(--ad-accent-glow)' : 'var(--ad-glass)',
-              color:      filterRole === r ? 'var(--ad-accent)'      : 'var(--ad-text-2)',
-              borderColor:filterRole === r ? 'rgba(228,161,106,0.25)' : 'var(--ad-glass-bd)',
-            }}
-          >
-            {r === 'all' ? 'All Roles' : r.charAt(0).toUpperCase() + r.slice(1)}
+      <div style={{ padding: '4px 20px 14px', display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        <div className="cm-search" style={{ flex: 1, minWidth: 180 }}>
+          <span className="cm-search__icon"><Icon name="search" size={15} /></span>
+          <input
+            id="admin-user-search"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search users…"
+            style={{ width: '100%' }}
+          />
+        </div>
+        {['all', 'student', 'company'].map((r) => (
+          <button key={r} className={`cm-pill${filterRole === r ? ' active' : ''}`} onClick={() => setFilterRole(r)}>
+            {r === 'all' ? 'All roles' : r.charAt(0).toUpperCase() + r.slice(1)}
           </button>
         ))}
-        {['all','active','inactive'].map((s) => (
-          <button
-            key={s}
-            onClick={() => setFilterStatus(s)}
-            style={{
-              padding: '8px 14px',
-              borderRadius: 8,
-              fontSize: 12,
-              fontWeight: 700,
-              cursor: 'pointer',
-              fontFamily: 'Inter, sans-serif',
-              border: '1px solid',
-              transition: 'all 0.2s ease',
-              background: filterStatus === s ? 'var(--ad-accent-glow)' : 'var(--ad-glass)',
-              color:      filterStatus === s ? 'var(--ad-accent)'      : 'var(--ad-text-2)',
-              borderColor:filterStatus === s ? 'rgba(228,161,106,0.25)' : 'var(--ad-glass-bd)',
-            }}
-          >
-            {s === 'all' ? 'All Status' : s.charAt(0).toUpperCase() + s.slice(1)}
+        {['all', 'active', 'inactive'].map((s) => (
+          <button key={s} className={`cm-pill${filterStatus === s ? ' active' : ''}`} onClick={() => setFilterStatus(s)}>
+            {s === 'all' ? 'All status' : s.charAt(0).toUpperCase() + s.slice(1)}
           </button>
         ))}
       </div>
@@ -360,7 +313,7 @@ function UsersSection({ users, onRefresh, showToast, adminEmail }) {
                 <td><RoleBadge role={u.role} /></td>
                 <td><StatusBadge status={u.active ? 'active' : 'inactive'} /></td>
                 <td style={{ color: 'var(--ad-text-2)', fontSize: 12 }}>{u.joined ? new Date(u.joined).toLocaleDateString() : '—'}</td>
-                <td style={{ color: 'var(--ad-text)', fontWeight: 600 }}>{u.interviews}</td>
+                <td style={{ fontWeight: 600 }}>{u.interviews}</td>
                 <td style={{ color: u.score >= 80 ? 'var(--ad-success)' : u.score >= 60 ? 'var(--ad-warning)' : 'var(--ad-text-2)', fontWeight: 600 }}>
                   {u.score > 0 ? `${u.score}%` : '—'}
                 </td>
@@ -379,7 +332,7 @@ function UsersSection({ users, onRefresh, showToast, adminEmail }) {
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={7} style={{ textAlign: 'center', padding: '32px', color: 'var(--ad-text-2)' }}>
+                <td colSpan={7} style={{ textAlign: 'center', padding: 32, color: 'var(--ad-text-2)' }}>
                   No users match the current filters
                 </td>
               </tr>
@@ -397,7 +350,7 @@ function InterviewsSection({ sessions }) {
     <div className="admin-card">
       <div className="admin-card__header">
         <div>
-          <div className="admin-card__title">🎯 Interview Sessions</div>
+          <div className="admin-card__title"><Icon name="target" /> Interview Sessions</div>
           <div className="admin-card__subtitle">All recorded mock interview sessions</div>
         </div>
       </div>
@@ -429,13 +382,11 @@ function InterviewsSection({ sessions }) {
                   {s.score > 0 ? `${s.score}%` : '—'}
                 </td>
                 <td style={{ color: 'var(--ad-text-2)', fontSize: 12 }}>{s.duration}</td>
-                <td>
-                  <StatusBadge status={s.status} />
-                </td>
+                <td><StatusBadge status={s.status} /></td>
               </tr>
             ))}
             {sessions.length === 0 && (
-              <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--ad-text-2)' }}>No interview sessions in the database.</td></tr>
+              <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--ad-text-2)' }}>No interview sessions yet.</td></tr>
             )}
           </tbody>
         </table>
@@ -448,52 +399,46 @@ function InterviewsSection({ sessions }) {
 function AnalyticsSection({ monthlyRegistrations, stats }) {
   const months = monthlyRegistrations.map((item) => item.label)
   const vals = monthlyRegistrations.map((item) => item.users)
-  const maxV   = Math.max(1, ...vals)
+  const maxV = Math.max(1, ...vals)
   const total = vals.reduce((sum, value) => sum + value, 0)
   const peakIndex = vals.indexOf(maxV)
 
   return (
     <div className="admin-card">
       <div className="admin-card__header">
-        <div className="admin-card__title">📊 Growth Analytics</div>
-        <div className="admin-card__subtitle">Monthly registrations — last 6 months</div>
+        <div>
+          <div className="admin-card__title"><Icon name="chart" /> Growth Analytics</div>
+          <div className="admin-card__subtitle">Monthly registrations — last 6 months</div>
+        </div>
       </div>
       <div className="admin-card__body">
-        <div style={{ marginBottom: 8, fontSize: 13, color: 'var(--ad-text-2)' }}>Monthly Registrations</div>
         <div className="admin-chart" style={{ height: 180 }}>
           {vals.map((v, i) => (
             <div key={i} className="admin-chart__bar-wrap">
               <div
                 className="admin-chart__bar"
-                style={{ height: `${(v / maxV) * 100}%`, animationDelay: `${i * 80}ms` }}
+                style={{ height: `${(v / maxV) * 100}%`, maxWidth: 40 }}
                 title={`${months[i]}: ${v} users`}
               />
             </div>
           ))}
         </div>
-        <div style={{ display: 'flex', justifyContent: 'space-around', marginTop: 8 }}>
+        <div style={{ display: 'flex', gap: 10, marginTop: 8, padding: '0 4px' }}>
           {months.map((m, i) => (
-            <div key={i} className="admin-chart__label">{m}</div>
+            <div key={i} className="admin-chart__label" style={{ flex: 1 }}>{m}</div>
           ))}
         </div>
 
-        {/* Summary row */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12, marginTop: 24 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginTop: 24 }}>
           {[
-            { label: 'Users in period', val: total, icon: '📈' },
-            { label: 'Total users', val: stats.totalUsers, icon: '👥' },
-            { label: 'Peak month', val: months[peakIndex] || '—', icon: '🏆' },
-            { label: 'Interview sessions', val: stats.totalSessions, icon: '🎯' },
-          ].map((m, i) => (
-            <div key={i} style={{
-              background: 'var(--ad-glass)',
-              border: '1px solid var(--ad-border)',
-              borderRadius: 12,
-              padding: '14px 16px',
-              textAlign: 'center',
-            }}>
-              <div style={{ fontSize: 22, marginBottom: 6 }}>{m.icon}</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: 'var(--ad-accent)' }}>{m.val}</div>
+            { label: 'Users in period',    val: total,                  icon: 'trend' },
+            { label: 'Total users',        val: stats.totalUsers,       icon: 'users' },
+            { label: 'Peak month',         val: months[peakIndex] || '—', icon: 'trophy' },
+            { label: 'Interview sessions', val: stats.totalSessions,    icon: 'target' },
+          ].map((m) => (
+            <div key={m.label} style={{ background: 'var(--ad-bg)', borderRadius: 14, padding: '14px 16px', textAlign: 'center' }}>
+              <div style={{ color: 'var(--ad-accent)', display: 'flex', justifyContent: 'center', marginBottom: 6 }}><Icon name={m.icon} size={22} /></div>
+              <div style={{ fontSize: 20, fontWeight: 800 }}>{m.val}</div>
               <div style={{ fontSize: 11, color: 'var(--ad-text-2)', marginTop: 3 }}>{m.label}</div>
             </div>
           ))}
@@ -520,30 +465,30 @@ function downloadCsv(filename, rows) {
 
 function ReportsSection({ users, sessions }) {
   const reports = [
-    { name: 'Users', count: users.length, icon: '👥', exportRows: [['Name', 'Email', 'Role', 'Status', 'Joined'], ...users.map((user) => [user.name, user.email, user.role, user.active ? 'Active' : 'Inactive', user.joined])] },
-    { name: 'Interview Sessions', count: sessions.length, icon: '🎯', exportRows: [['Candidate', 'Email', 'Topic', 'Score', 'Duration', 'Status'], ...sessions.map((session) => [session.user, session.email, session.topic, session.score, session.duration, session.status])] },
+    { name: 'Users', count: users.length, icon: 'users', exportRows: [['Name', 'Email', 'Role', 'Status', 'Joined'], ...users.map((user) => [user.name, user.email, user.role, user.active ? 'Active' : 'Inactive', user.joined])] },
+    { name: 'Interview Sessions', count: sessions.length, icon: 'target', exportRows: [['Candidate', 'Email', 'Topic', 'Score', 'Duration', 'Status'], ...sessions.map((session) => [session.user, session.email, session.topic, session.score, session.duration, session.status])] },
   ]
   return (
     <div className="admin-card">
       <div className="admin-card__header">
-        <div className="admin-card__title">📋 Reports</div>
-        <div className="admin-card__subtitle">Export current database records as CSV</div>
+        <div>
+          <div className="admin-card__title"><Icon name="clipboard" /> Reports</div>
+          <div className="admin-card__subtitle">Download your data as CSV files</div>
+        </div>
       </div>
       <div className="admin-card__body">
-        {reports.map((r, i) => (
-          <div key={i} className="admin-metric-row">
+        {reports.map((r) => (
+          <div key={r.name} className="admin-metric-row">
             <div className="admin-metric-row__label">
-              <span>{r.icon}</span>
+              <Icon name={r.icon} size={18} />
               <span>
                 <strong style={{ display: 'block', color: 'var(--ad-text)', fontSize: 13 }}>{r.name}</strong>
-                <span style={{ fontSize: 11, color: 'var(--ad-text-3)' }}>{r.count} database records</span>
+                <span style={{ fontSize: 11, color: 'var(--ad-text-3)' }}>{r.count} records</span>
               </span>
             </div>
-            <div>
-              <button className="admin-table__btn view" onClick={() => downloadCsv(`${r.name.toLowerCase().replaceAll(' ', '-')}.csv`, r.exportRows)}>
-                ↓ CSV
-              </button>
-            </div>
+            <button className="admin-table__btn view" onClick={() => downloadCsv(`${r.name.toLowerCase().replaceAll(' ', '-')}.csv`, r.exportRows)}>
+              <Icon name="download" size={14} /> CSV
+            </button>
           </div>
         ))}
       </div>
@@ -554,22 +499,22 @@ function ReportsSection({ users, sessions }) {
 // ─── Settings Section ─────────────────────────────────────────────────────────
 function AdminSettingsSection({ adminEmail, stats, connected }) {
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 20 }}>
+    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
       <div className="admin-card">
         <div className="admin-card__header">
-          <div className="admin-card__title">⚙️ Live Database</div>
+          <div className="admin-card__title"><Icon name="database" /> Live Database</div>
         </div>
         <div className="admin-card__body">
           {[
-            { label: 'Connection', value: connected ? 'Connected' : 'Unavailable', icon: connected ? '🟢' : '🔴' },
-            { label: 'Auto-refresh', value: 'Every 15 seconds', icon: '🔄' },
-            { label: 'Users', value: stats.totalUsers, icon: '👥' },
-            { label: 'Interview sessions', value: stats.totalSessions, icon: '🎯' },
-            { label: 'Questions', value: stats.totalQuestions, icon: '❓' },
-            { label: 'Company records', value: stats.totalCompanies, icon: '🏢' },
+            { label: 'Connection', value: connected ? 'Connected' : 'Unavailable', icon: connected ? 'checkCircle' : 'ban' },
+            { label: 'Auto-refresh', value: 'Every 15 seconds', icon: 'refresh' },
+            { label: 'Users', value: stats.totalUsers, icon: 'users' },
+            { label: 'Interview sessions', value: stats.totalSessions, icon: 'target' },
+            { label: 'Questions', value: stats.totalQuestions, icon: 'help' },
+            { label: 'Company records', value: stats.totalCompanies, icon: 'building' },
           ].map((item) => (
             <div key={item.label} className="admin-metric-row">
-              <div className="admin-metric-row__label"><span>{item.icon}</span><span>{item.label}</span></div>
+              <div className="admin-metric-row__label"><Icon name={item.icon} size={16} /><span>{item.label}</span></div>
               <div className="admin-metric-row__val">{item.value}</div>
             </div>
           ))}
@@ -577,19 +522,16 @@ function AdminSettingsSection({ adminEmail, stats, connected }) {
       </div>
       <div className="admin-card">
         <div className="admin-card__header">
-          <div className="admin-card__title">🔐 Admin Info</div>
+          <div className="admin-card__title"><Icon name="crown" /> Admin Info</div>
         </div>
         <div className="admin-card__body">
           {[
-            { label: 'Admin Email', val: adminEmail, icon: '📧' },
-            { label: 'Role', val: 'Administrator', icon: '👑' },
-            { label: 'Database', val: 'MySQL via Spring API', icon: '🗄️' },
-          ].map((r, i) => (
-            <div key={i} className="admin-metric-row">
-              <div className="admin-metric-row__label">
-                <span>{r.icon}</span>
-                <span>{r.label}</span>
-              </div>
+            { label: 'Admin Email', val: adminEmail, icon: 'mail' },
+            { label: 'Role', val: 'Administrator', icon: 'crown' },
+            { label: 'Database', val: 'MySQL via Spring API', icon: 'database' },
+          ].map((r) => (
+            <div key={r.label} className="admin-metric-row">
+              <div className="admin-metric-row__label"><Icon name={r.icon} size={16} /><span>{r.label}</span></div>
               <div className="admin-metric-row__val">{r.val}</div>
             </div>
           ))}
@@ -604,7 +546,6 @@ export default function AdminPanel({ onNavigate }) {
   const [activeNav, setActiveNav] = useState('overview')
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [toast, setToast] = useState(null)
-  const [time, setTime] = useState(new Date())
   const [addQuestionRequest, setAddQuestionRequest] = useState(0)
   const [handledQuestionRequest, setHandledQuestionRequest] = useState(0)
   const [dashboardData, setDashboardData] = useState({
@@ -625,12 +566,6 @@ export default function AdminPanel({ onNavigate }) {
   const currentUser = authService.getCurrentUser()
   const adminEmail = currentUser?.email || 'Admin'
   const adminName = currentUser?.fullName || adminEmail
-
-  // ── Live clock ───────────────────────────────────────────────────────────────
-  useEffect(() => {
-    const t = setInterval(() => setTime(new Date()), 1000)
-    return () => clearInterval(t)
-  }, [])
 
   // ── Toast helper ─────────────────────────────────────────────────────────────
   const showToast = useCallback((msg) => {
@@ -673,50 +608,50 @@ export default function AdminPanel({ onNavigate }) {
     }
   }, [refreshDashboard])
 
-  // ── Close sidebar on route change ─────────────────────────────────────────────
   function handleNav(id) {
     setActiveNav(id)
     setSidebarOpen(false)
   }
 
-  // ── Section labels ────────────────────────────────────────────────────────────
+  const firstName = (adminName || '').split(/[ @]/)[0] || 'there'
+
   const SECTION_LABELS = {
-    overview:     { title: 'Overview',              subtitle: 'Platform health & key metrics' },
-    users:        { title: 'User Management',       subtitle: 'Search, filter and manage all users' },
-    interviews:   { title: 'Interview Sessions',    subtitle: 'View all mock interview history' },
-    analytics:    { title: 'Analytics',             subtitle: 'Growth trends and platform insights' },
-    reports:      { title: 'Reports',               subtitle: 'Export current database records' },
-    settings:     { title: 'Database Status',        subtitle: 'Live database and refresh information' },
-    allQuestions: { title: 'Questions Bank',        subtitle: 'Manage, search, and add questions with options, explanations, and company tags' },
-    companies:    { title: 'Companies',             subtitle: 'Add and manage company profiles' },
-    aptitude:     { title: 'Aptitude Questions',    subtitle: 'Manage quantitative aptitude MCQ topics' },
-    reasoning:    { title: 'Reasoning Questions',   subtitle: 'Manage logical reasoning MCQ topics' },
-    generalQs:    { title: 'General Interview Qs',  subtitle: 'HR & behavioral interview questions' },
-    javaQs:       { title: 'Java Interview Qs',     subtitle: 'Core Java, OOP, Collections & more' },
-    sqlQs:        { title: 'SQL Interview Qs',      subtitle: 'Joins, indexing, window functions & more' },
+    overview:     { title: `Welcome back, ${firstName}`, subtitle: 'Here’s how your platform is doing today' },
+    users:        { title: 'Users',                subtitle: 'Search, filter and manage everyone' },
+    interviews:   { title: 'Interview Sessions',   subtitle: 'All mock interview history' },
+    analytics:    { title: 'Analytics',            subtitle: 'Growth trends at a glance' },
+    reports:      { title: 'Reports',              subtitle: 'Download your data' },
+    settings:     { title: 'Settings',             subtitle: 'Database status and refresh info' },
+    allQuestions: { title: 'Questions Bank',       subtitle: 'Add and manage questions, answers and company tags' },
+    companies:    { title: 'Companies',            subtitle: 'Add and manage company profiles' },
+    aptitude:     { title: 'Aptitude Questions',   subtitle: 'Quantitative aptitude practice' },
+    reasoning:    { title: 'Reasoning Questions',  subtitle: 'Logical reasoning practice' },
+    generalQs:    { title: 'General Interview Qs', subtitle: 'HR & behavioral questions' },
+    javaQs:       { title: 'Java Interview Qs',    subtitle: 'Core Java, OOP, Collections & more' },
+    sqlQs:        { title: 'SQL Interview Qs',     subtitle: 'Joins, indexing, window functions & more' },
   }
   const { stats, users, sessions, weeklyActivity, monthlyRegistrations, recentActivity } = dashboardData
   const scopedQuestionSections = {
-    aptitude: { title: 'Aptitude Questions', icon: '📐', allowedCategories: ['Quantitative Aptitude'], defaultCategory: 'Quantitative Aptitude' },
-    reasoning: { title: 'Reasoning Questions', icon: '🧠', allowedCategories: ['Logical Reasoning'], defaultCategory: 'Logical Reasoning' },
-    generalQs: { title: 'General Interview Questions', icon: '💬', allowedCategories: ['HR & Behavioral', 'HR', 'Behavioral', 'General', 'Situational'], defaultCategory: 'HR & Behavioral' },
-    javaQs: { title: 'Java Interview Questions', icon: '☕', allowedCategories: ['Core Java', 'Java'], defaultCategory: 'Core Java' },
-    sqlQs: { title: 'SQL Interview Questions', icon: '🗄️', allowedCategories: ['SQL Database', 'SQL & Databases', 'SQL'], defaultCategory: 'SQL Database' },
+    aptitude:  { title: 'Aptitude Questions',          icon: 'calculator', allowedCategories: ['Quantitative Aptitude'], defaultCategory: 'Quantitative Aptitude' },
+    reasoning: { title: 'Reasoning Questions',         icon: 'bulb',       allowedCategories: ['Logical Reasoning'], defaultCategory: 'Logical Reasoning' },
+    generalQs: { title: 'General Interview Questions', icon: 'chat',       allowedCategories: ['HR & Behavioral', 'HR', 'Behavioral', 'General', 'Situational'], defaultCategory: 'HR & Behavioral' },
+    javaQs:    { title: 'Java Interview Questions',    icon: 'coffee',     allowedCategories: ['Core Java', 'Java'], defaultCategory: 'Core Java' },
+    sqlQs:     { title: 'SQL Interview Questions',     icon: 'database',   allowedCategories: ['SQL Database', 'SQL & Databases', 'SQL'], defaultCategory: 'SQL Database' },
   }
 
   // ─── Access Denied ────────────────────────────────────────────────────────────
   if (!isAuthorised) {
     return (
       <div className="admin-denied">
-        <div className="admin-denied__icon">🚫</div>
-        <h1>you are not an admin</h1>
-        <p>This area is restricted to users with the ADMIN role.</p>
+        <div className="admin-denied__icon"><Icon name="ban" size={40} /></div>
+        <h1>You don’t have admin access</h1>
+        <p>This area is only for users with the ADMIN role.</p>
         <button
           className="admin-denied__btn"
           id="admin-denied-go-home"
           onClick={() => onNavigate ? onNavigate('/') : (window.location.pathname = '/')}
         >
-          ← Back to Home
+          <Icon name="arrowLeft" size={16} /> Back to Home
         </button>
       </div>
     )
@@ -724,27 +659,20 @@ export default function AdminPanel({ onNavigate }) {
 
   return (
     <div className="admin-root">
-      {/* Mobile sidebar overlay */}
       {sidebarOpen && (
-        <div
-          className="admin-sidebar-overlay"
-          onClick={() => setSidebarOpen(false)}
-          style={{ display: 'block' }}
-        />
+        <div className="admin-sidebar-overlay" onClick={() => setSidebarOpen(false)} style={{ display: 'block' }} />
       )}
 
       {/* ── Sidebar ─────────────────────────────────────────────────────────── */}
       <aside className={`admin-sidebar${sidebarOpen ? ' open' : ''}`}>
-        {/* Brand */}
         <div className="admin-sidebar__brand">
-          <div className="admin-sidebar__logo">🎯</div>
+          <div className="admin-sidebar__logo"><Icon name="target" size={20} /></div>
           <div className="admin-sidebar__title">
             <span>PrepPilot</span>
             <span>Admin Console</span>
           </div>
         </div>
 
-        {/* Admin badge */}
         <div className="admin-sidebar__badge">
           <div className="admin-sidebar__badge-dot" />
           <div className="admin-sidebar__badge-info">
@@ -753,17 +681,16 @@ export default function AdminPanel({ onNavigate }) {
           </div>
         </div>
 
-        {/* Main nav — split into groups */}
         <div className="admin-sidebar__nav">
-          <div className="admin-sidebar__section-label" style={{ padding: '12px 8px 6px' }}>Main Menu</div>
-          {NAV_ITEMS.filter(i => i.group === 'main').map((item) => (
+          <div className="admin-sidebar__section-label">Main Menu</div>
+          {NAV_ITEMS.filter((i) => i.group === 'main').map((item) => (
             <button
               key={item.id}
               id={`admin-nav-${item.id}`}
               className={`admin-nav-item${activeNav === item.id ? ' active' : ''}`}
               onClick={() => handleNav(item.id)}
             >
-              <span className="admin-nav-item__icon">{item.icon}</span>
+              <span className="admin-nav-item__icon"><Icon name={item.icon} size={18} /></span>
               {item.label}
               {(item.id === 'users' || item.id === 'interviews') && (
                 <span className={`admin-nav-item__badge${item.badgeColor ? ' ' + item.badgeColor : ''}`}>
@@ -773,110 +700,77 @@ export default function AdminPanel({ onNavigate }) {
             </button>
           ))}
 
-          <div className="admin-sidebar__section-label" style={{ padding: '16px 8px 6px' }}>Content Management</div>
-          {NAV_ITEMS.filter(i => i.group === 'content').map((item) => (
+          <div className="admin-sidebar__section-label" style={{ paddingTop: 18 }}>Content</div>
+          {NAV_ITEMS.filter((i) => i.group === 'content').map((item) => (
             <button
               key={item.id}
               id={`admin-nav-${item.id}`}
               className={`admin-nav-item${activeNav === item.id ? ' active' : ''}`}
               onClick={() => handleNav(item.id)}
             >
-              <span className="admin-nav-item__icon">{item.icon}</span>
+              <span className="admin-nav-item__icon"><Icon name={item.icon} size={18} /></span>
               {item.label}
             </button>
           ))}
         </div>
 
-        {/* Footer */}
         <div className="admin-sidebar__footer">
           <button
             id="admin-sidebar-back-btn"
             className="admin-sidebar__back"
             onClick={() => onNavigate ? onNavigate('/dashboard') : (window.location.pathname = '/dashboard')}
           >
-            ← Back to App
+            <Icon name="arrowLeft" size={16} /> Back to App
           </button>
         </div>
       </aside>
 
       {/* ── Main ────────────────────────────────────────────────────────────── */}
       <div className="admin-main">
-        {/* Top bar */}
         <div className="admin-topbar">
-          <button
-            className="admin-hamburger"
-            id="admin-hamburger-btn"
-            onClick={() => setSidebarOpen((o) => !o)}
-          >
-            ☰
+          <button className="admin-hamburger" id="admin-hamburger-btn" onClick={() => setSidebarOpen((o) => !o)} aria-label="Menu">
+            <Icon name="menu" size={20} />
           </button>
-          <div style={{ flex: 1 }}>
-            <div className="admin-topbar__title">
-              {SECTION_LABELS[activeNav].title}
-            </div>
-            <div className="admin-topbar__subtitle">
-              {SECTION_LABELS[activeNav].subtitle}
-            </div>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="admin-topbar__title">{SECTION_LABELS[activeNav].title}</div>
+            <div className="admin-topbar__subtitle">{SECTION_LABELS[activeNav].subtitle}</div>
           </div>
           <div className="admin-topbar__search">
-            <span className="admin-topbar__search-icon">🔍</span>
-            <input
-              id="admin-topbar-search"
-              type="text"
-              placeholder="Quick search…"
-            />
+            <span className="admin-topbar__search-icon"><Icon name="search" size={15} /></span>
+            <input id="admin-topbar-search" type="text" placeholder="Quick search…" />
           </div>
           <div className="admin-topbar__actions">
-            <button
-              className="admin-topbar__add-btn"
-              id="admin-topbar-add-question-btn"
-              onClick={() => {
-                requestAddQuestion()
-              }}
-            >
-              + Add Question
+            <button className="admin-topbar__add-btn" id="admin-topbar-add-question-btn" onClick={requestAddQuestion}>
+              <Icon name="plus" size={16} /> <span>Add Question</span>
             </button>
-            <div
-              className="admin-topbar__icon-btn"
-              id="admin-notif-btn"
-              title="Notifications"
-            >
-              🔔
+            <div className="admin-topbar__icon-btn" id="admin-notif-btn" title="Notifications">
+              <Icon name="bell" size={18} />
               <span className="admin-topbar__notif-dot" />
             </div>
             <button
               type="button"
-              className="admin-topbar__icon-btn"
+              className={`admin-topbar__icon-btn${isRefreshing ? ' spin' : ''}`}
               id="admin-refresh-btn"
-              title="Refresh database data"
+              title="Refresh data"
               onClick={refreshAllData}
               disabled={isRefreshing}
             >
-              {isRefreshing ? '⏳' : '🔄'}
+              <Icon name="refresh" size={18} />
             </button>
-            <div
-              className="admin-topbar__avatar"
-              id="admin-avatar"
-              title={adminEmail}
-            >
+            <div className="admin-topbar__avatar" id="admin-avatar" title={adminEmail}>
               {initials(adminName)}
-            </div>
-            <div style={{ fontSize: 11, color: 'var(--ad-text-3)', fontWeight: 500, lineHeight: 1.4, textAlign: 'right' }}>
-              <div>{time.toLocaleDateString()}</div>
-              <div>{time.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}</div>
             </div>
           </div>
         </div>
 
-        {/* Content */}
         <div className="admin-content" id="admin-content-area">
           {dataError && (
-            <div className="admin-card" role="alert" style={{ padding: 18, marginBottom: 16 }}>
-              <strong>Database data could not be refreshed.</strong> {hasLoaded ? 'Showing the last successful snapshot.' : dataError}
+            <div className="admin-card" role="alert" style={{ padding: 16, marginBottom: 16, background: '#FFF3D6', borderColor: '#F3DC9F' }}>
+              <strong>We couldn’t refresh your data.</strong> {hasLoaded ? 'Showing the last successful snapshot.' : dataError}
               {!hasLoaded && <button className="admin-card__action" style={{ marginLeft: 12 }} onClick={() => refreshDashboard()}>Retry</button>}
             </div>
           )}
-          {activeNav === 'overview'   && (
+          {activeNav === 'overview' && (
             <OverviewSection
               dashboardStats={stats}
               weeklyActivity={weeklyActivity}
@@ -884,11 +778,11 @@ export default function AdminPanel({ onNavigate }) {
               onAddQuestion={requestAddQuestion}
             />
           )}
-          {activeNav === 'users'        && <UsersSection users={users} onRefresh={() => refreshDashboard(true)} adminEmail={adminEmail} showToast={showToast} />}
-          {activeNav === 'interviews'   && <InterviewsSection sessions={sessions} />}
-          {activeNav === 'analytics'    && <AnalyticsSection monthlyRegistrations={monthlyRegistrations} stats={stats} />}
-          {activeNav === 'reports'      && <ReportsSection users={users} sessions={sessions} />}
-          {activeNav === 'settings'     && <AdminSettingsSection adminEmail={adminEmail} stats={stats} connected={hasLoaded && !dataError} />}
+          {activeNav === 'users'      && <UsersSection users={users} onRefresh={() => refreshDashboard(true)} adminEmail={adminEmail} showToast={showToast} />}
+          {activeNav === 'interviews' && <InterviewsSection sessions={sessions} />}
+          {activeNav === 'analytics'  && <AnalyticsSection monthlyRegistrations={monthlyRegistrations} stats={stats} />}
+          {activeNav === 'reports'    && <ReportsSection users={users} sessions={sessions} />}
+          {activeNav === 'settings'   && <AdminSettingsSection adminEmail={adminEmail} stats={stats} connected={hasLoaded && !dataError} />}
           {(activeNav === 'allQuestions' || scopedQuestionSections[activeNav]) && (
             <QuestionsBankSection
               showToast={showToast}
@@ -899,14 +793,13 @@ export default function AdminPanel({ onNavigate }) {
               {...(scopedQuestionSections[activeNav] || {})}
             />
           )}
-          {activeNav === 'companies'    && <CompaniesSection showToast={showToast} refreshToken={refreshVersion} />}
+          {activeNav === 'companies' && <CompaniesSection showToast={showToast} refreshToken={refreshVersion} />}
         </div>
       </div>
 
-      {/* Toast */}
       {toast && (
         <div className="admin-toast" id="admin-toast">
-          <span>✅</span> {toast}
+          <Icon name="checkCircle" size={18} /> {toast}
         </div>
       )}
     </div>
