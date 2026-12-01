@@ -1,17 +1,18 @@
-import React, { useState, useEffect } from "react";
+import { lazy, Suspense, useState, useEffect } from "react";
 import "./Dashboard.css";
 import authService from "../../services/authService";
 import dashboardService from "../../services/dashboardService";
 import logoImg from "../../assets/prepilot.png";
-import Practice from "../Practice/Practice";
-import MockInterview from "../mockinterview/mockinterview";
-import Performance from "../Performance/Performance";
-import Resume from "../Resume/Resume";
-import Companies from "../Companies/Companies";
-import Settings from "../Settings/Settings";
-import Support from "../Support/Support";
-import Profile from "../Profile/Profile";
-import MockAptitudeWrapper from "../MockAptitude/index";
+
+const Practice = lazy(() => import("../Practice/Practice"));
+const MockInterview = lazy(() => import("../mockinterview/mockinterview"));
+const Performance = lazy(() => import("../Performance/Performance"));
+const Resume = lazy(() => import("../Resume/Resume"));
+const Companies = lazy(() => import("../Companies/Companies"));
+const Settings = lazy(() => import("../Settings/Settings"));
+const Support = lazy(() => import("../Support/Support"));
+const Profile = lazy(() => import("../Profile/Profile"));
+const MockAptitudeWrapper = lazy(() => import("../MockAptitude/index"));
 
 // ── derive initials from user's display name ─────────────────────────────────
 function initialsFromName(name = '') {
@@ -263,25 +264,47 @@ function Header({ user, fullName, onOpenProfile }) {
   );
 }
 
-function StatsRow({ stats, loading }) {
+function SectionError({ message }) {
+  if (!message) return null;
+  return <div className="dashboard-section-error" role="alert">{message}</div>;
+}
+
+function StatsRow({ stats, loading, error }) {
+  if (loading) {
+    return (
+      <div className="stats-row" aria-label="Loading dashboard statistics" aria-busy="true">
+        {EMPTY_STATS.map(({ title }) => (
+          <div className="stat-card stat-card--skeleton" key={title}>
+            <div className="skeleton-line skeleton-line--short" />
+            <div className="skeleton-line skeleton-line--medium" />
+            <div className="skeleton-line skeleton-line--number" />
+          </div>
+        ))}
+      </div>
+    );
+  }
+
   const items = stats && stats.length > 0 ? stats : EMPTY_STATS;
   return (
-    <div className="stats-row" style={loading ? { opacity: 0.7 } : undefined}>
-      {items.map(({ title, number, change, icon: StatIcon }) => (
-        <div className="stat-card" key={title}>
-          <div className="stat-top">
-            <div className="stat-icon"><StatIcon /></div>
-            <div className="stat-change">{change}</div>
+    <>
+      <SectionError message={error} />
+      <div className="stats-row">
+        {items.map(({ title, number, change, icon: StatIcon }) => (
+          <div className="stat-card" key={title}>
+            <div className="stat-top">
+              <div className="stat-icon"><StatIcon /></div>
+              <div className="stat-change">{change}</div>
+            </div>
+            <div className="stat-title">{title}</div>
+            <div className="stat-number">{number}</div>
           </div>
-          <div className="stat-title">{title}</div>
-          <div className="stat-number">{number}</div>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+    </>
   );
 }
 
-function AnalyticsCard({ chartData, loading }) {
+function AnalyticsCard({ chartData, loading, error }) {
   const items = chartData || [];
   return (
     <div className="analytics-card">
@@ -295,7 +318,16 @@ function AnalyticsCard({ chartData, loading }) {
       <div className="analytics-body">
         <div className="chart-wrap">
           {loading ? (
-            <div style={{ padding: "2rem 0", textAlign: "center", color: "var(--muted)" }}>Loading performance chart…</div>
+            <div className="chart-skeleton" aria-label="Loading performance chart" aria-busy="true">
+              {Array.from({ length: 6 }, (_, index) => (
+                <div className="chart-skeleton__column" key={index}>
+                  <div className="skeleton-block chart-skeleton__bar" />
+                  <div className="skeleton-line chart-skeleton__label" />
+                </div>
+              ))}
+            </div>
+          ) : error ? (
+            <SectionError message={error} />
           ) : items.length === 0 ? (
             <div style={{ padding: "2rem 0", textAlign: "center", color: "var(--muted)" }}>
               No practice or mock test data yet. Solve questions in Practice to see your category chart!
@@ -316,7 +348,7 @@ function AnalyticsCard({ chartData, loading }) {
   );
 }
 
-function CompaniesTable({ companies }) {
+function CompaniesTable({ companies, loading, error }) {
   const items = companies || [];
   return (
     <div className="table-card">
@@ -327,7 +359,20 @@ function CompaniesTable({ companies }) {
           <Icon.ChevronRight />
         </div>
       </div>
-      {items.length === 0 ? (
+      {loading ? (
+        <div className="table-skeleton" aria-label="Loading company readiness" aria-busy="true">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div className="table-skeleton__row" key={index}>
+              <div className="skeleton-block table-skeleton__company" />
+              <div className="skeleton-line table-skeleton__role" />
+              <div className="skeleton-block table-skeleton__progress" />
+              <div className="skeleton-block table-skeleton__status" />
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <SectionError message={error} />
+      ) : items.length === 0 ? (
         <div style={{ padding: "1.5rem", textAlign: "center", color: "var(--muted)" }}>
           Complete practice questions or mock tests to calculate company readiness.
         </div>
@@ -370,7 +415,7 @@ function CompaniesTable({ companies }) {
   );
 }
 
-function UpcomingInterviews({ meetings, onNavigate }) {
+function UpcomingInterviews({ meetings, onNavigate, loading, error }) {
   const items = meetings || [];
   return (
     <div className="dark-card">
@@ -378,7 +423,21 @@ function UpcomingInterviews({ meetings, onNavigate }) {
         <h3>Upcoming Interviews</h3>
         <span>{items.length} scheduled</span>
       </div>
-      {items.length === 0 ? (
+      {loading ? (
+        <div className="meetings-skeleton" aria-label="Loading upcoming interviews" aria-busy="true">
+          {Array.from({ length: 2 }, (_, index) => (
+            <div className="meeting-skeleton__row" key={index}>
+              <div className="skeleton-block meeting-skeleton__avatar" />
+              <div className="meeting-skeleton__details">
+                <div className="skeleton-line" />
+                <div className="skeleton-line skeleton-line--short" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : error ? (
+        <SectionError message={error} />
+      ) : items.length === 0 ? (
         <div style={{ padding: "1rem 0", fontSize: "0.875rem", opacity: 0.75 }}>
           No upcoming interviews scheduled.
         </div>
@@ -427,18 +486,13 @@ function Recommendations() {
 }
 
 // ── inline content rendered for each section ──────────────────────────────
-function DashboardHome({ user, fullName, onOpenProfile, onNavigate, stats, chartData, companies, loading, error }) {
+function DashboardHome({ user, fullName, onOpenProfile, stats, chartData, companies, loading, errors }) {
   return (
     <>
       <Header user={user} fullName={fullName} onOpenProfile={onOpenProfile} />
-      {error && (
-        <div style={{ marginBottom: "1rem", padding: "0.75rem 1rem", borderRadius: "10px", background: "rgba(239,68,68,0.12)", color: "#dc2626", fontSize: "0.9rem" }}>
-          {error}
-        </div>
-      )}
-      <StatsRow stats={stats} loading={loading} />
-      <AnalyticsCard chartData={chartData} loading={loading} />
-      <CompaniesTable companies={companies} />
+      <StatsRow stats={stats} loading={loading.stats} error={errors.stats} />
+      <AnalyticsCard chartData={chartData} loading={loading.chart} error={errors.chart} />
+      <CompaniesTable companies={companies} loading={loading.companies} error={errors.companies} />
     </>
   );
 }
@@ -453,55 +507,68 @@ export default function Dashboard({ onNavigate, onLogout, user: userProp, theme,
   const [chartData, setChartData] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [meetings, setMeetings] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState({ stats: true, chart: true, companies: true, meetings: true });
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
     let isMounted = true;
-    async function loadDashboardData() {
-      setLoading(true);
-      setError(null);
+    async function loadSection(section, request, update, message) {
+      setLoading(current => ({ ...current, [section]: true }));
+      setErrors(current => ({ ...current, [section]: null }));
       try {
-        const [statsRes, chartRes, compRes, meetRes] = await Promise.allSettled([
-          dashboardService.getDashboardStats(),
-          dashboardService.getChartData(),
-          dashboardService.getCompaniesReadiness(),
-          dashboardService.getUpcomingInterviews(),
-        ]);
-
+        const data = await request();
         if (!isMounted) return;
+        update(data);
+      } catch {
+        if (isMounted) setErrors(current => ({ ...current, [section]: message }));
+      } finally {
+        if (isMounted) setLoading(current => ({ ...current, [section]: false }));
+      }
+    }
 
-        if (statsRes.status === 'fulfilled' && statsRes.value) {
-          const d = statsRes.value;
-          if (typeof d.fullName === 'string' && d.fullName.trim()) {
-            const trimmed = d.fullName.trim();
-            setFullName(trimmed);
-            localStorage.setItem('user_name', trimmed);
-          }
-          const streak = d.currentStreak ?? 0;
-          const avg = Math.round(d.averageScore ?? 0);
-          setStats([
-            { title: "Current Daily Streak", number: `${streak} ${streak === 1 ? 'Day' : 'Days'}`, change: streak > 0 ? "🔥 Active" : "Inactive", icon: Icon.Flame },
-            { title: "Total Active Days", number: `${d.totalActiveDays ?? 0} ${(d.totalActiveDays ?? 0) === 1 ? 'Day' : 'Days'}`, change: "Cumulative", icon: Icon.Calendar },
-            { title: "Longest Streak", number: `${d.longestStreak ?? 0} ${(d.longestStreak ?? 0) === 1 ? 'Day' : 'Days'}`, change: "Best record", icon: Icon.Trend },
-            { title: "Questions Solved", number: String(d.questionsSolved ?? 0), change: `${avg}% avg score`, icon: Icon.Book },
-            { title: "Mock Tests Completed", number: String(d.mockTestsCompleted ?? 0), change: `${d.totalInterviews ?? 0} sessions`, icon: Icon.Users },
-            { title: "Total Activities", number: String(d.totalActivities ?? 0), change: d.weeklyChange || "+0 this wk", icon: Icon.Chart },
-          ]);
-        } else if (statsRes.status === 'rejected') {
-          setError("Could not load dashboard statistics from server.");
+    const loadStats = () => loadSection(
+      "stats",
+      dashboardService.getDashboardStats,
+      d => {
+        if (!d) return;
+        if (typeof d.fullName === 'string' && d.fullName.trim()) {
+          const trimmed = d.fullName.trim();
+          setFullName(trimmed);
+          localStorage.setItem('user_name', trimmed);
         }
-
-        if (chartRes.status === 'fulfilled' && Array.isArray(chartRes.value)) {
-          setChartData(chartRes.value.map(c => ({
+        const streak = d.currentStreak ?? 0;
+        const avg = Math.round(d.averageScore ?? 0);
+        setStats([
+          { title: "Current Daily Streak", number: `${streak} ${streak === 1 ? 'Day' : 'Days'}`, change: streak > 0 ? "🔥 Active" : "Inactive", icon: Icon.Flame },
+          { title: "Total Active Days", number: `${d.totalActiveDays ?? 0} ${(d.totalActiveDays ?? 0) === 1 ? 'Day' : 'Days'}`, change: "Cumulative", icon: Icon.Calendar },
+          { title: "Longest Streak", number: `${d.longestStreak ?? 0} ${(d.longestStreak ?? 0) === 1 ? 'Day' : 'Days'}`, change: "Best record", icon: Icon.Trend },
+          { title: "Questions Solved", number: String(d.questionsSolved ?? 0), change: `${avg}% avg score`, icon: Icon.Book },
+          { title: "Mock Tests Completed", number: String(d.mockTestsCompleted ?? 0), change: `${d.totalInterviews ?? 0} sessions`, icon: Icon.Users },
+          { title: "Total Activities", number: String(d.totalActivities ?? 0), change: d.weeklyChange || "+0 this wk", icon: Icon.Chart },
+        ]);
+      },
+      "Could not load dashboard statistics from server."
+    );
+    const loadChart = () => loadSection(
+      "chart",
+      dashboardService.getChartData,
+      data => {
+        if (Array.isArray(data)) {
+          setChartData(data.map(c => ({
             label: c.label || 'Topic',
             height: c.height ?? c.score ?? 0,
             color: c.color || 'var(--accent)'
           })));
         }
-
-        if (compRes.status === 'fulfilled' && Array.isArray(compRes.value)) {
-          setCompanies(compRes.value.map(c => ({
+      },
+      "Could not load performance chart from server."
+    );
+    const loadCompanies = () => loadSection(
+      "companies",
+      dashboardService.getCompaniesReadiness,
+      data => {
+        if (Array.isArray(data)) {
+          setCompanies(data.map(c => ({
             name: c.name || 'Company',
             role: c.role || 'Software Engineer',
             readiness: c.readiness ?? 0,
@@ -510,9 +577,15 @@ export default function Dashboard({ onNavigate, onLogout, user: userProp, theme,
             initials: c.initials || (c.name ? c.name.slice(0, 2).toUpperCase() : 'CO')
           })));
         }
-
-        if (meetRes.status === 'fulfilled' && Array.isArray(meetRes.value)) {
-          setMeetings(meetRes.value.map(m => ({
+      },
+      "Could not load company readiness from server."
+    );
+    const loadMeetings = () => loadSection(
+      "meetings",
+      dashboardService.getUpcomingInterviews,
+      data => {
+        if (Array.isArray(data)) {
+          setMeetings(data.map(m => ({
             title: m.title || 'Mock Interview',
             subtitle: m.subtitle || 'Scheduled Session',
             time: m.time || 'Upcoming',
@@ -520,27 +593,23 @@ export default function Dashboard({ onNavigate, onLogout, user: userProp, theme,
             color: m.color || '#C97F4A'
           })));
         }
-      } catch (err) {
-        if (isMounted) setError("Could not load dashboard data from server.");
-      } finally {
-        if (isMounted) setLoading(false);
-      }
-    }
+      },
+      "Could not load upcoming interviews from server."
+    );
 
-    if (activeSection === "dashboard") {
-      loadDashboardData();
-    }
+    loadStats();
+    loadChart();
+    loadCompanies();
+    loadMeetings();
 
-    const handlePracticeStatsUpdated = () => {
-      loadDashboardData();
-    };
+    const handlePracticeStatsUpdated = () => { loadStats(); loadChart(); loadCompanies(); };
     window.addEventListener('practice-stats-updated', handlePracticeStatsUpdated);
 
     return () => {
       isMounted = false;
       window.removeEventListener('practice-stats-updated', handlePracticeStatsUpdated);
     };
-  }, [activeSection]);
+  }, []);
 
   // Render the right content based on active section
   function renderContent() {
@@ -561,12 +630,11 @@ export default function Dashboard({ onNavigate, onLogout, user: userProp, theme,
             user={user}
             fullName={fullName}
             onOpenProfile={() => setActiveSection("profile")}
-            onNavigate={onNavigate}
             stats={stats}
             chartData={chartData}
             companies={companies}
             loading={loading}
-            error={error}
+            errors={errors}
           />
         );
     }
@@ -605,12 +673,14 @@ export default function Dashboard({ onNavigate, onLogout, user: userProp, theme,
             <div className="hamburger-spacer" />
           </div>
 
-          {renderContent()}
+          <Suspense fallback={<div className="section-loading" aria-label="Loading section" aria-busy="true"><div className="skeleton-line skeleton-line--medium" /><div className="skeleton-block section-loading__panel" /></div>}>
+            {renderContent()}
+          </Suspense>
         </main>
 
         {isDefaultDashboard && (
           <aside className="right">
-            <UpcomingInterviews meetings={meetings} onNavigate={onNavigate} />
+            <UpcomingInterviews meetings={meetings} onNavigate={onNavigate} loading={loading.meetings} error={errors.meetings} />
             <Recommendations />
           </aside>
         )}

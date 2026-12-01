@@ -1,20 +1,21 @@
-import React, { useState, useEffect } from 'react'
+import { lazy, Suspense, useState, useEffect } from 'react'
 import Navbar from './components/Navbar'
 import Tripa from './components/Tripa/Tripa'
 import AuthPage from './pages/Auth/AuthPage'
 import Dashboard from './pages/Dashboard/Dashboard'
-import Profile from './pages/Profile/Profile'
 import LandingPage from './pages/LandingPage/LandingPage'
-import MockInterview from './pages/mockinterview/mockinterview'
-import Practice from './pages/Practice/Practice'
 import Courses from './pages/Courses/Courses'
-import Performance from './pages/Performance/Performance'
-import Resume from './pages/Resume/Resume'
-import Companies from './pages/Companies/Companies'
-import Settings from './pages/Settings/Settings'
-import Support from './pages/Support/Support'
 import AdminPanel from './pages/Admin/AdminPanel'
 import authService from './services/authService'
+
+const Profile = lazy(() => import('./pages/Profile/Profile'))
+const MockInterview = lazy(() => import('./pages/mockinterview/mockinterview'))
+const Practice = lazy(() => import('./pages/Practice/Practice'))
+const Performance = lazy(() => import('./pages/Performance/Performance'))
+const Resume = lazy(() => import('./pages/Resume/Resume'))
+const Companies = lazy(() => import('./pages/Companies/Companies'))
+const Settings = lazy(() => import('./pages/Settings/Settings'))
+const Support = lazy(() => import('./pages/Support/Support'))
 
 // ─── Theme hook ────────────────────────────────────────────────────────────────
 function useTheme() {
@@ -158,7 +159,11 @@ export default function App() {
           onNavigate={handleNavigate}
         />
       )}
-      <main>{page}</main>
+      <main>
+        <Suspense fallback={<div className="section-loading" aria-label="Loading page" aria-busy="true"><div className="skeleton-line skeleton-line--medium" /><div className="skeleton-block section-loading__panel" /></div>}>
+          {page}
+        </Suspense>
+      </main>
       {/* Tripa AI chatbot — shown on all pages except admin */}
       {!isAdminRoute && <Tripa />}
     </>
