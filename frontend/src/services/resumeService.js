@@ -1,8 +1,7 @@
 /**
  * services/resumeService.js
  * ─────────────────────────────────────────────────────────────────────────────
- * API service for the /api/resume endpoint.
- * Handles uploading resumes to Cloudinary & MySQL via Spring Boot backend.
+ * API service for /api/resume and /api/resume/analysis/* endpoints.
  */
 
 import { API_BASE_URL } from '../config/apiConfig'
@@ -10,128 +9,148 @@ import { API_BASE_URL } from '../config/apiConfig'
 const BASE_URL = `${API_BASE_URL}/api/resume`
 const TOKEN_KEY = 'jwt_token'
 
-/**
- * Upload resume file to Cloudinary + MySQL
- * @param {File} file
- * @returns {Promise<{resumeId: number, userId: number, resumeUrl: string, uploadDate: string}>}
- */
-async function uploadResume(file) {
+function getAuthHeaders(includeJson = true) {
   const token = localStorage.getItem(TOKEN_KEY)
+  return {
+    ...(includeJson ? { 'Content-Type': 'application/json' } : {}),
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+  }
+}
 
-  if (token === 'mock-jwt-token-for-test-user') {
-    const mockData = {
-      resumeId: 101,
-      userId: 1,
-      resumeUrl: 'https://res.cloudinary.com/demo/image/upload/sample.pdf',
-      uploadDate: new Date().toISOString().split('T')[0],
+async function handleResponse(res, fallbackMsg) {
+  if (res.status === 401 || res.status === 403) {
+    if (res.status === 401) {
+      localStorage.removeItem(TOKEN_KEY)
     }
-    localStorage.setItem('mock_resume_data', JSON.stringify(mockData))
-    return mockData
+    const data = await res.json().catch(() => ({}))
+    const err = new Error(data.message || data.error || (res.status === 401 ? 'Session expired. Please log in again.' : 'Access denied.'))
+    err.status = res.status
+    throw err
   }
 
+  if (res.status === 204) return null
+
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const err = new Error(data.message || data.error || `${fallbackMsg} (${res.status})`)
+    err.status = res.status
+    err.code = data.code
+    throw err
+  }
+  return data
+}
+
+async function uploadResume(file) {
   const formData = new FormData()
   formData.append('file', file)
 
   const res = await fetch(`${BASE_URL}/upload`, {
     method: 'POST',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      // Note: Do NOT manually set Content-Type header when sending FormData!
-    },
+    headers: getAuthHeaders(false),
     body: formData,
   })
-
-  if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem(TOKEN_KEY)
-    const err = new Error('Session expired. Please log in again.')
-    err.status = res.status
-    throw err
-  }
-
-  const data = await res.json().catch(() => ({}))
-
-  if (!res.ok) {
-    const err = new Error(data.message || `Upload failed (${res.status})`)
-    err.status = res.status
-    throw err
-  }
-
-  return data
+  return handleResponse(res, 'Upload failed')
 }
 
-/**
- * GET /api/resume
- * Retrieves current user's uploaded resume details.
- */
 async function getResume() {
-  const token = localStorage.getItem(TOKEN_KEY)
-
-  if (token === 'mock-jwt-token-for-test-user') {
-    const stored = localStorage.getItem('mock_resume_data')
-    return stored ? JSON.parse(stored) : null
-  }
-
   const res = await fetch(BASE_URL, {
     method: 'GET',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: getAuthHeaders(true),
   })
-
-  if (res.status === 404) {
-    return null
-  }
-
-  if (res.status === 401 || res.status === 403) {
-    localStorage.removeItem(TOKEN_KEY)
-    const err = new Error('Session expired. Please log in again.')
-    err.status = res.status
-    throw err
-  }
-
-  const data = await res.json().catch(() => ({}))
-
-  if (!res.ok) {
-    const err = new Error(data.message || `Failed to fetch resume (${res.status})`)
-    err.status = res.status
-    throw err
-  }
-
-  return data
+  if (res.status === 404) return null
+  return handleResponse(res, 'Failed to fetch resume')
 }
 
-/**
- * DELETE /api/resume
- * Deletes current user's resume.
- */
+async function listResumes() {
+  const res = await fetch(`${BASE_URL}/list`, {
+    method: 'GET',
+    headers: getAuthHeaders(true),
+  })
+  return handleResponse(res, 'Failed to fetch resumes')
+}
+
 async function deleteResume() {
-  const token = localStorage.getItem(TOKEN_KEY)
-
-  if (token === 'mock-jwt-token-for-test-user') {
-    localStorage.removeItem('mock_resume_data')
-    return true
-  }
-
   const res = await fetch(BASE_URL, {
     method: 'DELETE',
-    headers: {
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers: getAuthHeaders(false),
   })
-
-  if (!res.ok && res.status !== 204) {
-    const data = await res.json().catch(() => ({}))
-    throw new Error(data.message || 'Failed to delete resume')
-  }
-
+  await handleResponse(res, 'Failed to delete resume')
   return true
+}
+
+async function deleteResumeById(resumeId) {
+  const res = await fetch(`${BASE_URL}/${resumeId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(false),
+  })
+  await handleResponse(res, 'Failed to delete resume')
+  return true
+}
+
+async function analyzeResume(payload) {
+  const res = await fetch(`${BASE_URL}/analyze`, {
+    method: 'POST',
+    headers: getAuthHeaders(true),
+    body: JSON.stringify(payload),
+  })
+  return handleResponse(res, 'Resume analysis failed')
+}
+
+async function getAnalysis(analysisId) {
+  const res = await fetch(`${BASE_URL}/analysis/${analysisId}`, {
+    method: 'GET',
+    headers: getAuthHeaders(true),
+  })
+  return handleResponse(res, 'Failed to load analysis')
+}
+
+async function getAnalysisHistory(page = 0, size = 10) {
+  const res = await fetch(`${BASE_URL}/analysis/history?page=${page}&size=${size}`, {
+    method: 'GET',
+    headers: getAuthHeaders(true),
+  })
+  return handleResponse(res, 'Failed to load analysis history')
+}
+
+async function deleteAnalysis(analysisId) {
+  const res = await fetch(`${BASE_URL}/analysis/${analysisId}`, {
+    method: 'DELETE',
+    headers: getAuthHeaders(false),
+  })
+  await handleResponse(res, 'Failed to delete analysis')
+  return true
+}
+
+async function compareAnalyses(previousAnalysisId, currentAnalysisId) {
+  const res = await fetch(`${BASE_URL}/analysis/compare`, {
+    method: 'POST',
+    headers: getAuthHeaders(true),
+    body: JSON.stringify({ previousAnalysisId, currentAnalysisId }),
+  })
+  return handleResponse(res, 'Failed to compare analyses')
+}
+
+async function rewriteBullet(payload) {
+  const res = await fetch(`${BASE_URL}/analysis/rewrite`, {
+    method: 'POST',
+    headers: getAuthHeaders(true),
+    body: JSON.stringify(payload),
+  })
+  return handleResponse(res, 'Failed to rewrite bullet point')
 }
 
 const resumeService = {
   uploadResume,
   getResume,
+  listResumes,
   deleteResume,
+  deleteResumeById,
+  analyzeResume,
+  getAnalysis,
+  getAnalysisHistory,
+  deleteAnalysis,
+  compareAnalyses,
+  rewriteBullet,
 }
 
 export default resumeService

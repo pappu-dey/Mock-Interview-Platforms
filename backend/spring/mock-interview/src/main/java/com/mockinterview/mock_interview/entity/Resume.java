@@ -21,6 +21,18 @@ public class Resume {
     @Column(name = "upload_date")
     private LocalDate uploadDate;
 
+    @Column(name = "file_name", length = 255)
+    private String fileName;
+
+    @Column(name = "file_size")
+    private Long fileSize;
+
+    @Column(name = "content_type", length = 120)
+    private String contentType;
+
+    @Column(name = "resume_hash", length = 64)
+    private String resumeHash;
+
     public Integer getResumeId() {
         return resumeId;
     }
@@ -51,5 +63,37 @@ public class Resume {
 
     public void setUploadDate(LocalDate uploadDate) {
         this.uploadDate = uploadDate;
+    }
+
+    public String getFileName() {
+        return fileName;
+    }
+
+    public void setFileName(String fileName) {
+        this.fileName = fileName;
+    }
+
+    public Long getFileSize() {
+        return fileSize;
+    }
+
+    public void setFileSize(Long fileSize) {
+        this.fileSize = fileSize;
+    }
+
+    public String getContentType() {
+        return contentType;
+    }
+
+    public void setContentType(String contentType) {
+        this.contentType = contentType;
+    }
+
+    public String getResumeHash() {
+        return resumeHash;
+    }
+
+    public void setResumeHash(String resumeHash) {
+        this.resumeHash = resumeHash;
     }
 }

@@ -1,49 +1,49 @@
 package com.mockinterview.mock_interview.controller;
 
+import com.mockinterview.mock_interview.dto.ats.*;
 import com.mockinterview.mock_interview.dto.resume.ResumeDto;
 import com.mockinterview.mock_interview.entity.User;
 import com.mockinterview.mock_interview.repository.UserRepository;
 import com.mockinterview.mock_interview.service.ResumeService;
+import com.mockinterview.mock_interview.service.ats.ResumeAnalysisService;
+import com.mockinterview.mock_interview.service.ats.ResumeValidationException;
+import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
+import java.util.Map;
+
 @RestController
 @RequestMapping("/api/resume")
 public class ResumeController {
 
     private final ResumeService resumeService;
+    private final ResumeAnalysisService resumeAnalysisService;
     private final UserRepository userRepository;
 
-    public ResumeController(ResumeService resumeService, UserRepository userRepository) {
+    public ResumeController(ResumeService resumeService,
+                            ResumeAnalysisService resumeAnalysisService,
+                            UserRepository userRepository) {
         this.resumeService = resumeService;
+        this.resumeAnalysisService = resumeAnalysisService;
         this.userRepository = userRepository;
     }
 
-    /**
-     * POST /api/resume/upload
-     * Uploads a resume file to Cloudinary and saves the URL in MySQL for the authenticated user.
-     */
     @PostMapping("/upload")
     public ResponseEntity<ResumeDto> uploadResume(
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestParam("file") MultipartFile file) throws Exception {
-
         Integer userId = resolveUserId(userDetails);
-        ResumeDto response = resumeService.uploadResume(userId, file);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(resumeService.uploadResume(userId, file));
     }
 
-    /**
-     * GET /api/resume
-     * Retrieves the uploaded resume details for the authenticated user.
-     */
     @GetMapping
-    public ResponseEntity<ResumeDto> getResume(
-            @AuthenticationPrincipal UserDetails userDetails) {
-
+    public ResponseEntity<ResumeDto> getResume(@AuthenticationPrincipal UserDetails userDetails) {
         Integer userId = resolveUserId(userDetails);
         ResumeDto resume = resumeService.getResumeByUserId(userId);
         if (resume == null) {
@@ -52,23 +52,111 @@ public class ResumeController {
         return ResponseEntity.ok(resume);
     }
 
-    /**
-     * DELETE /api/resume
-     * Deletes the user's uploaded resume record.
-     */
-    @DeleteMapping
-    public ResponseEntity<Void> deleteResume(
-            @AuthenticationPrincipal UserDetails userDetails) {
+    @GetMapping("/list")
+    public ResponseEntity<List<ResumeDto>> listResumes(@AuthenticationPrincipal UserDetails userDetails) {
+        Integer userId = resolveUserId(userDetails);
+        return ResponseEntity.ok(resumeService.getResumesByUserId(userId));
+    }
 
+    @DeleteMapping
+    public ResponseEntity<Void> deleteResume(@AuthenticationPrincipal UserDetails userDetails) {
         Integer userId = resolveUserId(userDetails);
         resumeService.deleteResumeByUserId(userId);
         return ResponseEntity.noContent().build();
     }
 
+    @DeleteMapping("/{resumeId}")
+    public ResponseEntity<Void> deleteResumeById(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable Integer resumeId) {
+        Integer userId = resolveUserId(userDetails);
+        resumeService.deleteResumeById(userId, resumeId);
+        return ResponseEntity.noContent().build();
+    }
+
+    // ─── ATS Analysis Endpoints ─────────────────────────────────────────────────
+
+    @PostMapping("/analyze")
+    public ResponseEntity<ResumeAnalysisResponseDto> analyzeResume(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody ResumeAnalysisRequestDto request) {
+        Integer userId = resolveUserId(userDetails);
+        return ResponseEntity.ok(resumeAnalysisService.analyze(userId, request));
+    }
+
+    @GetMapping("/analysis/{analysisId}")
+    public ResponseEntity<ResumeAnalysisResponseDto> getAnalysis(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable Long analysisId) {
+        Integer userId = resolveUserId(userDetails);
+        return ResponseEntity.ok(resumeAnalysisService.getAnalysis(analysisId, userId));
+    }
+
+    @GetMapping("/analysis/{analysisId}/status")
+    public ResponseEntity<Map<String, Object>> getAnalysisStatus(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable Long analysisId) {
+        Integer userId = resolveUserId(userDetails);
+        return ResponseEntity.ok(resumeAnalysisService.getAnalysisStatus(analysisId, userId));
+    }
+
+    @GetMapping("/analysis/history")
+    public ResponseEntity<Page<AnalysisHistoryItemDto>> getHistory(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size) {
+        Integer userId = resolveUserId(userDetails);
+        return ResponseEntity.ok(resumeAnalysisService.getHistory(userId, page, size));
+    }
+
+    @DeleteMapping("/analysis/{analysisId}")
+    public ResponseEntity<Void> deleteAnalysis(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @PathVariable Long analysisId) {
+        Integer userId = resolveUserId(userDetails);
+        resumeAnalysisService.deleteAnalysis(analysisId, userId);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/analysis/compare")
+    public ResponseEntity<AnalysisComparisonResponseDto> compareAnalyses(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody AnalysisComparisonRequestDto request) {
+        Integer userId = resolveUserId(userDetails);
+        if (request.getPreviousAnalysisId() == null || request.getCurrentAnalysisId() == null) {
+            throw new ResumeValidationException("Both previousAnalysisId and currentAnalysisId are required.",
+                    HttpStatus.BAD_REQUEST, "INVALID_COMPARISON_REQUEST");
+        }
+        return ResponseEntity.ok(resumeAnalysisService.compareAnalyses(
+                request.getPreviousAnalysisId(), request.getCurrentAnalysisId(), userId));
+    }
+
+    @PostMapping("/analysis/rewrite")
+    public ResponseEntity<BulletRewriteResponseDto> rewriteBullet(
+            @AuthenticationPrincipal UserDetails userDetails,
+            @RequestBody BulletRewriteRequestDto request) {
+        Integer userId = resolveUserId(userDetails);
+        return ResponseEntity.ok(resumeAnalysisService.rewriteBullet(userId, request));
+    }
+
+    @ExceptionHandler(ResumeValidationException.class)
+    public ResponseEntity<Map<String, Object>> handleValidation(ResumeValidationException ex) {
+        return ResponseEntity.status(ex.getStatus())
+                .body(Map.of(
+                        "error", ex.getMessage(),
+                        "message", ex.getMessage(),
+                        "code", ex.getErrorCode()
+                ));
+    }
+
     private Integer resolveUserId(UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new ResumeValidationException("Authentication required.", HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED");
+        }
         String email = userDetails.getUsername();
         User user = userRepository.findByEmail(email)
-                .orElseThrow(() -> new RuntimeException("Authenticated user not found: " + email));
+                .orElseThrow(() -> new ResumeValidationException(
+                        "Authenticated user not found.", HttpStatus.UNAUTHORIZED, "USER_NOT_FOUND"));
         return user.getUserId();
     }
 }

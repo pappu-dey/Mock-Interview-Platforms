@@ -1,780 +1,1133 @@
-/**
- * Resume.jsx — ATS Resume Analyzer & AI Optimizer
- * ─────────────────────────────────────────────────────────────────────────────
- * Features:
- *   - Sleek, compact, to-the-point layout (No big poster banners)
- *   - 🔒 STRICT ZERO-STORAGE PRIVACY: CV files and texts are processed ephemerally in browser memory only.
- *   - Dual input: Upload (PDF / DOCX / TXT) OR paste resume text directly.
- *   - Client-side document parsing via mammoth and pdfjs-dist.
- *   - Real-time Gemini AI ATS analysis (gemini-3.6-flash).
- *   - Detailed breakdown: ATS Score %, category breakdown, bullet point rewriter (Before vs After),
- *     missing keywords, missing sections, and actionable tips.
- *   - Fallback heuristic parser if Gemini API key is offline/missing.
- */
-
-import React, { useState, useRef } from 'react'
-import * as pdfjsLib from 'pdfjs-dist'
-import mammoth from 'mammoth'
+import React, { useState, useEffect, useRef } from 'react'
+import resumeService from '../../services/resumeService'
 import './Resume.css'
 
-// Use Vite's URL resolution — worker is bundled from node_modules, no CDN needed
-try {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
-    'pdfjs-dist/build/pdf.worker.min.mjs',
-    import.meta.url
-  ).href
-} catch {
-  pdfjsLib.GlobalWorkerOptions.workerSrc = ''
-}
+const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024 // 5 MB
 
-// ── Icons ─────────────────────────────────────────────────────────────────────
-const Icon = {
-  Sparkles: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 3l1.5 4.5L18 9l-4.5 1.5L12 15l-1.5-4.5L6 9l4.5-1.5z" />
-      <path d="M5 3v4M3 5h4M19 17v4M17 19h4" />
-    </svg>
-  ),
-  ShieldCheck: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-      <polyline points="9 12 11 14 15 10" />
-    </svg>
-  ),
-  Upload: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="17 8 12 3 7 8" />
-      <line x1="12" y1="3" x2="12" y2="15" />
-    </svg>
-  ),
-  FileText: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-      <line x1="16" y1="13" x2="8" y2="13" />
-      <line x1="16" y1="17" x2="8" y2="17" />
-      <polyline points="10 9 9 9 8 9" />
-    </svg>
-  ),
-  Edit3: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-    </svg>
-  ),
-  CheckCircle: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-      <polyline points="22 4 12 14.01 9 11.01" />
-    </svg>
-  ),
-  AlertTriangle: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-      <line x1="12" y1="9" x2="12" y2="13" />
-      <line x1="12" y1="17" x2="12.01" y2="17" />
-    </svg>
-  ),
-  Copy: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-      <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-    </svg>
-  ),
-  RefreshCw: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="23 4 23 10 17 10" />
-      <polyline points="1 20 1 14 7 14" />
-      <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
-    </svg>
-  ),
-  Zap: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
-    </svg>
-  ),
-  ArrowRight: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <line x1="5" y1="12" x2="19" y2="12" />
-      <polyline points="12 5 19 12 12 19" />
-    </svg>
-  ),
-  Trash: () => (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <polyline points="3 6 5 6 21 6" />
-      <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
-      <path d="M10 11v6M14 11v6" />
-    </svg>
-  )
-}
-
-// Sample fallback resume for quick test
-const SAMPLE_RESUME_TEXT = `Arjun Sharma
-Email: arjun.sharma@email.com | Phone: +91 98765 43210 | LinkedIn: linkedin.com/in/arjunsharma
-
-SUMMARY
-Full-stack software developer with 2+ years of experience building modern web applications using React.js, Node.js, and PostgreSQL. Passionate about scalable architecture and frontend optimization.
-
-EXPERIENCE
-Junior Software Engineer | Infosys Ltd | Jun 2024 – Present
-• Built REST APIs for internal HR portal serving 10,000+ employees across 4 regions.
-• Reduced page load times by 40% using React code-splitting, lazy loading, and state memoization.
-• Collaborated with cross-functional teams in an Agile/Scrum environment.
-
-Frontend Developer Intern | TechCorp Inc | Jan 2024 – May 2024
-• Developed 12 reusable UI components in React and TypeScript.
-• Integrated REST endpoints and fixed 25+ UI bugs prior to product launch.
-
-EDUCATION
-B.Tech in Computer Science & Engineering | VIT University | 2020 – 2024 (8.7 CGPA)
-
-SKILLS
-Programming: JavaScript, TypeScript, HTML5, CSS3, SQL
-Frameworks: React.js, Node.js, Express.js
-Databases & Tools: PostgreSQL, Git, GitHub, REST APIs, Agile/Scrum`
-
-// Color helper
 function getScoreColor(score) {
-  if (score >= 80) return '#10B981' // emerald green
-  if (score >= 60) return '#F59E0B' // amber
-  return '#EF4444' // red
+  if (score >= 80) return '#10B981'
+  if (score >= 65) return '#3B82F6'
+  if (score >= 50) return '#F59E0B'
+  return '#EF4444'
 }
 
-export default function Resume() {
-  const [inputMode, setInputMode] = useState('upload') // 'upload' | 'paste'
+function formatBytes(bytes) {
+  if (!bytes && bytes !== 0) return '—'
+  if (bytes < 1024) return `${bytes} B`
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+}
+
+function formatDate(dt) {
+  if (!dt) return '—'
+  try {
+    return new Date(dt).toLocaleDateString(undefined, {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+    })
+  } catch {
+    return String(dt)
+  }
+}
+
+export default function Resume({ onNavigate }) {
+  const [resumes, setResumes] = useState([])
+  const [selectedResumeId, setSelectedResumeId] = useState('')
+  const [inputMode, setInputMode] = useState('saved') // 'saved' | 'paste'
   const [resumeText, setResumeText] = useState('')
-  const [fileName, setFileName] = useState('')
-  const [targetRole, setTargetRole] = useState('Full Stack Developer')
+  const [uploading, setUploading] = useState(false)
+
+  // Analysis configuration
+  const [analysisMode, setAnalysisMode] = useState('GENERAL') // 'GENERAL' | 'JOB_SPECIFIC'
+  const [candidateLevel, setCandidateLevel] = useState('FRESHER')
+  const [targetRole, setTargetRole] = useState('Software Developer')
+  const [companyName, setCompanyName] = useState('')
+  const [jobDescription, setJobDescription] = useState('')
+  const [aiConsent, setAiConsent] = useState(true)
+
+  // Execution state
   const [analyzing, setAnalyzing] = useState(false)
-  const [analysisResult, setAnalysisResult] = useState(null)
-  const [activeTab, setActiveTab] = useState('score')
-  const [copied, setCopied] = useState(false)
+  const [activeStageIndex, setActiveStageIndex] = useState(0)
   const [errorMsg, setErrorMsg] = useState('')
-  const [dragging, setDragging] = useState(false)
+  const [infoMsg, setInfoMsg] = useState('')
+
+  // Report & tabs
+  const [report, setReport] = useState(null)
+  const [activeTab, setActiveTab] = useState('overview')
+  const [copiedIndex, setCopiedIndex] = useState(null)
+
+  // Bullet rewriter
+  const [customBullet, setCustomBullet] = useState('')
+  const [customSection, setCustomSection] = useState('PROJECTS')
+  const [rewriting, setRewriting] = useState(false)
+  const [customRewrite, setCustomRewrite] = useState(null)
+
+  // History & Comparison
+  const [history, setHistory] = useState([])
+  const [historyPage, setHistoryPage] = useState(0)
+  const [historyTotalPages, setHistoryTotalPages] = useState(0)
+  const [loadingHistory, setLoadingHistory] = useState(false)
+  const [compareIds, setCompareIds] = useState([])
+  const [comparison, setComparison] = useState(null)
+  const [comparing, setComparing] = useState(false)
 
   const fileInputRef = useRef(null)
+  const isAuthed = Boolean(localStorage.getItem('jwt_token'))
 
-  // ── Extract text from uploaded file in memory ──────────────────────────────
-  const extractTextFromFile = async (file) => {
-    const ext = file.name.split('.').pop().toLowerCase()
-    setFileName(file.name)
-    setErrorMsg('')
+  const STAGES = [
+    'Validating resume',
+    'Extracting resume content',
+    'Analyzing skills and formatting',
+    aiConsent ? 'Running AI analysis' : 'Running local rule-based checks',
+    'Calculating ATS score',
+    'Preparing report',
+  ]
 
+  useEffect(() => {
+    if (!isAuthed) return
+    loadResumes()
+    loadHistory(0)
+  }, [isAuthed])
+
+  const loadResumes = async () => {
     try {
-      if (ext === 'docx') {
-        const arrayBuffer = await file.arrayBuffer()
-        const res = await mammoth.extractRawText({ arrayBuffer })
-        return res.value || ''
-      } else if (ext === 'pdf') {
-        const arrayBuffer = await file.arrayBuffer()
-        const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
-        let text = ''
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i)
-          const content = await page.getTextContent()
-          const pageText = content.items.map((item) => item.str).join(' ')
-          text += pageText + '\n'
-        }
-        return text
-      } else if (['txt', 'md'].includes(ext)) {
-        return await file.text()
-      } else {
-        throw new Error('Unsupported file format. Please upload PDF, DOCX, or TXT.')
+      const list = await resumeService.listResumes()
+      const items = Array.isArray(list) ? list : []
+      setResumes(items)
+      if (items.length > 0 && !selectedResumeId) {
+        setSelectedResumeId(String(items[0].resumeId))
+      } else if (items.length === 0) {
+        setInputMode('paste')
       }
-    } catch (err) {
-      console.error('Text extraction error:', err)
-      throw new Error(`Could not read file text: ${err.message}`)
+    } catch {
+      // Handled gracefully
     }
   }
 
-  // Handle file select — analyzing stays true; runAIAnalysis sets it false internally
-  const handleFileSelect = async (file) => {
-    if (!file) return
-    setAnalyzing(true)
-    setErrorMsg('')
-    setAnalysisResult(null)
+  const loadHistory = async (page = 0) => {
+    setLoadingHistory(true)
     try {
-      const extracted = await extractTextFromFile(file)
-      if (!extracted.trim()) {
-        setErrorMsg('The file appears to be empty or could not be read. Try a different file or paste the text manually.')
-        setAnalyzing(false)
-        return
-      }
-      setResumeText(extracted)
-      // runGeminiAnalysis will set analyzing=false in its finally block
-      await runGeminiAnalysis(extracted, targetRole)
-    } catch (err) {
-      setErrorMsg(err.message || 'Failed to read the file. Try a different file or paste the text manually.')
-      setAnalyzing(false)
-    }
-  }
-
-  // Handle Drag and Drop
-  const onDrop = (e) => {
-    e.preventDefault()
-    setDragging(false)
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFileSelect(e.dataTransfer.files[0])
-    }
-  }
-
-  // ── AI Analysis (Backend Proxy / Ephemeral AI Call) ─────────────────────
-  const runGeminiAnalysis = async (textToAnalyze, role) => {
-    setAnalyzing(true)
-    setErrorMsg('')
-
-    const BACKEND_URL = import.meta.env.VITE_API_BASE_URL || 'https://main-mock-interview-platforms-pappus-workspace.light-cloud.io'
-    const token = localStorage.getItem('jwt_token')
-
-    try {
-      // 1. Try Backend Ephemeral ATS Endpoint
-      const response = await fetch(`${BACKEND_URL}/api/ats/analyze`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          resumeText: textToAnalyze,
-          targetRole: role || 'Software Engineer'
-        })
-      })
-
-      if (response.ok) {
-        const data = await response.json()
-        if (data && data.atsScore !== undefined) {
-          setAnalysisResult(data)
-          setAnalyzing(false)
-          return
-        }
-      }
-
-      // 2. Fallback: If backend key or endpoint isn't available, check frontend env key
-      const apiKey = import.meta.env.VITE_GEMINI_API_KEY
-      if (apiKey && apiKey !== 'your_gemini_api_key_here') {
-        const systemPrompt = `You are an ATS Expert & Executive Resume Specialist. Analyze the provided resume text against target role "${role || 'Software Engineer'}".
-
-IMPORTANT: Respond ONLY with a raw, valid JSON object (no markdown fences, no triple backticks).
-Schema:
-{
-  "atsScore": number (0 to 100),
-  "summary": string,
-  "breakdown": [
-    { "category": "Contact Information", "score": number, "feedback": string },
-    { "category": "Work Experience & Metrics", "score": number, "feedback": string },
-    { "category": "Technical & Soft Skills", "score": number, "feedback": string },
-    { "category": "Action Verbs & Impact", "score": number, "feedback": string },
-    { "category": "Formatting & ATS Readability", "score": number, "feedback": string },
-    { "category": "Education & Certifications", "score": number, "feedback": string }
-  ],
-  "presentKeywords": [ string ],
-  "missingKeywords": [ string ],
-  "missingSections": [ { "section": string, "severity": "high"|"medium"|"low", "reason": string } ],
-  "bulletImprovements": [ { "original": string, "improved": string, "reason": string } ],
-  "topActionItems": [ string ]
-}`
-        const userPrompt = `Target Role: ${role || 'Tech Role'}\n\nResume Text:\n${textToAnalyze.slice(0, 4500)}`
-        const directRes = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=${apiKey}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-            generationConfig: { temperature: 0.2, maxOutputTokens: 2048, responseMimeType: 'application/json' }
-          })
-        })
-
-        if (directRes.ok) {
-          const directData = await directRes.json()
-          const rawReply = directData?.candidates?.[0]?.content?.parts?.[0]?.text
-          if (rawReply) {
-            const cleanJson = rawReply.replace(/```json/g, '').replace(/```/g, '').trim()
-            const parsed = JSON.parse(cleanJson)
-            setAnalysisResult(parsed)
-            setAnalyzing(false)
-            return
-          }
-        }
-      }
-
-      // 3. Heuristic fallback
-      const fallback = generateHeuristicAnalysis(textToAnalyze, role)
-      setAnalysisResult(fallback)
-    } catch (err) {
-      console.warn('ATS analysis fallback triggered:', err)
-      const fallback = generateHeuristicAnalysis(textToAnalyze, role)
-      setAnalysisResult(fallback)
+      const data = await resumeService.getAnalysisHistory(page, 8)
+      setHistory(data?.content || [])
+      setHistoryPage(data?.number ?? page)
+      setHistoryTotalPages(data?.totalPages ?? 0)
+    } catch {
+      setHistory([])
     } finally {
-      setAnalyzing(false)
+      setLoadingHistory(false)
     }
   }
 
-  // Client-side fallback engine if Gemini is unconfigured
-  const generateHeuristicAnalysis = (text, role) => {
-    const lower = text.toLowerCase()
-    const length = text.length
+  const handleUploadFile = async (file) => {
+    if (!file) return
+    setErrorMsg('')
+    setInfoMsg('')
 
-    // Detect keywords
-    const keywordsCheck = [
-      'react', 'node', 'javascript', 'typescript', 'python', 'java', 'sql',
-      'postgresql', 'docker', 'aws', 'rest api', 'ci/cd', 'git', 'agile',
-      'microservices', 'unit testing', 'system design', 'graphql', 'redis'
-    ]
-
-    const present = keywordsCheck.filter(kw => lower.includes(kw)).map(kw => kw.toUpperCase())
-    const missing = keywordsCheck.filter(kw => !lower.includes(kw)).map(kw => kw.toUpperCase()).slice(0, 6)
-
-    const hasMetrics = /\d+%|\$\d+|\d+\+|\d+k/i.test(text)
-    const hasSummary = /summary|objective|profile/i.test(lower)
-    const hasEdu = /b\.tech|bachelor|master|university|degree|education/i.test(lower)
-    const hasExp = /experience|employment|work history|developer|engineer/i.test(lower)
-
-    let score = 55
-    if (present.length >= 4) score += 15
-    if (hasMetrics) score += 10
-    if (hasSummary) score += 10
-    if (hasEdu && hasExp) score += 10
-
-    return {
-      atsScore: Math.min(score, 94),
-      summary: `Your resume demonstrates good fundamental technical knowledge. Adding quantifiable achievements (%, scale, revenue) and missing key industry tools will boost your ATS pass rate for ${role || 'Tech Roles'}.`,
-      breakdown: [
-        { category: 'Contact Information', score: lower.includes('@') ? 100 : 60, feedback: lower.includes('@') ? 'Contact email & details detected.' : 'Ensure email & phone are clearly listed at the top.' },
-        { category: 'Work Experience & Metrics', score: hasMetrics ? 85 : 60, feedback: hasMetrics ? 'Quantifiable metrics found.' : 'Add percentages (%), user numbers, or latency savings to work items.' },
-        { category: 'Technical & Soft Skills', score: Math.min(100, present.length * 15), feedback: `Found ${present.length} key technical skills.` },
-        { category: 'Action Verbs & Impact', score: 75, feedback: 'Strong verbs used. Replace passive verbs like "worked on" with "Architected" or "Engineered".' },
-        { category: 'Formatting & ATS Readability', score: 90, feedback: 'Clean textual structure parsed successfully by ATS parser.' },
-        { category: 'Education & Certifications', score: hasEdu ? 95 : 65, feedback: hasEdu ? 'Degree & academic details identified.' : 'Explicitly state your degree name and graduation year.' }
-      ],
-      presentKeywords: present.length ? present : ['JAVASCRIPT', 'HTML', 'GIT'],
-      missingKeywords: missing.length ? missing : ['DOCKER', 'CI/CD', 'TYPESCRIPT', 'AWS'],
-      missingSections: [
-        ...(!hasSummary ? [{ section: 'Professional Summary', severity: 'high', reason: 'A 3-line summary boosts ATS keyword density by up to 12%.' }] : []),
-        ...(!hasMetrics ? [{ section: 'Quantified Metrics in Bullets', severity: 'high', reason: 'Recruiters filter out resumes without measurable results.' }] : []),
-        { section: 'Certifications / Licenses', severity: 'medium', reason: 'Validates specialized domain knowledge.' }
-      ],
-      bulletImprovements: [
-        {
-          original: 'Built REST APIs for internal website.',
-          improved: 'Architected scalable REST APIs serving 10,000+ active users, reducing server response latency by 35%.',
-          reason: 'Added impact action verb (Architected), user scale metric (10k+), and measurable result (35% speedup).'
-        },
-        {
-          original: 'Fixed UI bugs and updated frontend components.',
-          improved: 'Resolved 25+ critical UI bugs and modernized 12 React components, improving page load speed by 2.4s.',
-          reason: 'Quantified bug count and load speed improvement.'
-        }
-      ],
-      topActionItems: [
-        `Incorporate missing high-frequency ATS keywords: ${missing.slice(0, 3).join(', ')}.`,
-        'Add quantifiable numbers and percentages (%, $, numbers) to every experience bullet point.',
-        'Include a focused 3-line Professional Summary tailored specifically for ' + (role || 'your target role') + '.'
-      ]
-    }
-  }
-
-  // Handle Paste & Analyze
-  const handlePasteSubmit = () => {
-    if (!resumeText.trim()) {
-      setErrorMsg('Please paste your resume text before running analysis.')
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    if (!['pdf', 'docx'].includes(ext)) {
+      setErrorMsg('Unsupported file format. Please upload a text-based PDF or DOCX file.')
       return
     }
-    setFileName('Pasted Resume Text')
-    runGeminiAnalysis(resumeText, targetRole)
+    if (file.size === 0) {
+      setErrorMsg('The selected file is empty.')
+      return
+    }
+    if (file.size > MAX_FILE_SIZE_BYTES) {
+      setErrorMsg('File exceeds the 5 MB size limit. Please upload a smaller resume.')
+      return
+    }
+
+    setUploading(true)
+    try {
+      const uploaded = await resumeService.uploadResume(file)
+      setInfoMsg(`Uploaded "${uploaded.fileName || file.name}" successfully.`)
+      await loadResumes()
+      setSelectedResumeId(String(uploaded.resumeId))
+      setInputMode('saved')
+    } catch (err) {
+      setErrorMsg(err.message || 'Resume upload failed.')
+    } finally {
+      setUploading(false)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+    }
   }
 
-  // Quick Load Sample Resume
-  const loadSampleResume = () => {
-    setResumeText(SAMPLE_RESUME_TEXT)
-    setFileName('Sample_Software_Engineer_CV.txt')
-    runGeminiAnalysis(SAMPLE_RESUME_TEXT, targetRole)
-  }
-
-  // Clear data
-  const handleClear = () => {
-    setResumeText('')
-    setFileName('')
-    setAnalysisResult(null)
+  const handleAnalyze = async (forceRefresh = false) => {
+    if (analyzing) return
     setErrorMsg('')
+    setInfoMsg('')
+    setComparison(null)
+
+    if (!isAuthed) {
+      setErrorMsg('Please log in to analyze and save your ATS resume reports.')
+      return
+    }
+
+    if (inputMode === 'saved' && !selectedResumeId) {
+      setErrorMsg('Please upload or select a resume first, or switch to Paste Text.')
+      return
+    }
+    if (inputMode === 'paste' && resumeText.trim().length < 40) {
+      setErrorMsg('Please paste at least 40 characters of resume content.')
+      return
+    }
+    if (analysisMode === 'JOB_SPECIFIC' && !jobDescription.trim()) {
+      setErrorMsg('Please provide the complete job description for Job Description Analysis.')
+      return
+    }
+
+    setAnalyzing(true)
+    setActiveStageIndex(0)
+
+    // Advance UI indicator only as an active-step indicator (not claiming completion)
+    const stageTimer = setInterval(() => {
+      setActiveStageIndex((prev) => (prev < STAGES.length - 1 ? prev + 1 : prev))
+    }, 1100)
+
+    try {
+      const payload = {
+        resumeId: inputMode === 'saved' ? Number(selectedResumeId) : null,
+        resumeText: inputMode === 'paste' ? resumeText : null,
+        resumeName: inputMode === 'paste' ? 'Pasted Resume' : undefined,
+        analysisMode,
+        candidateLevel,
+        targetRole: targetRole.trim() || 'Software Developer',
+        companyName: companyName.trim() || null,
+        jobDescription: analysisMode === 'JOB_SPECIFIC' ? jobDescription : null,
+        aiConsent,
+        forceRefresh,
+      }
+
+      const data = await resumeService.analyzeResume(payload)
+      setReport(data)
+      setActiveTab('overview')
+      await loadHistory(0)
+    } catch (err) {
+      setErrorMsg(err.message || 'ATS analysis failed. Please try again.')
+    } finally {
+      clearInterval(stageTimer)
+      setAnalyzing(false)
+    }
   }
 
-  // Copy report to clipboard
-  const handleCopyReport = () => {
-    if (!analysisResult) return
-    const textReport = `ATS RESUME ANALYSIS REPORT
-----------------------------------
-Target Role: ${targetRole}
-Overall ATS Score: ${analysisResult.atsScore}%
-
-SUMMARY:
-${analysisResult.summary}
-
-TOP ACTION ITEMS:
-${analysisResult.topActionItems.map((item, i) => `${i + 1}. ${item}`).join('\n')}
-
-MISSING KEYWORDS:
-${analysisResult.missingKeywords.join(', ')}
-`
-    navigator.clipboard.writeText(textReport)
-    setCopied(true)
-    setTimeout(() => setCopied(false), 2000)
+  const handleViewReport = async (id) => {
+    setErrorMsg('')
+    try {
+      const data = await resumeService.getAnalysis(id)
+      setReport(data)
+      setActiveTab('overview')
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not load saved report.')
+    }
   }
+
+  const handleDeleteReport = async (id) => {
+    try {
+      await resumeService.deleteAnalysis(id)
+      if (report?.id === id) setReport(null)
+      setCompareIds((prev) => prev.filter((x) => x !== id))
+      await loadHistory(historyPage)
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not delete report.')
+    }
+  }
+
+  const toggleCompareSelection = (id) => {
+    setCompareIds((prev) => {
+      if (prev.includes(id)) return prev.filter((x) => x !== id)
+      if (prev.length >= 2) return [prev[1], id]
+      return [...prev, id]
+    })
+  }
+
+  const handleCompare = async () => {
+    if (compareIds.length !== 2) return
+    setComparing(true)
+    setErrorMsg('')
+    try {
+      const prevId = Math.min(compareIds[0], compareIds[1])
+      const currId = Math.max(compareIds[0], compareIds[1])
+      const res = await resumeService.compareAnalyses(prevId, currId)
+      setComparison(res)
+    } catch (err) {
+      setErrorMsg(err.message || 'Could not compare selected reports.')
+    } finally {
+      setComparing(false)
+    }
+  }
+
+  const handleRewriteCustomBullet = async () => {
+    if (!customBullet.trim()) return
+    setRewriting(true)
+    setErrorMsg('')
+    try {
+      const res = await resumeService.rewriteBullet({
+        analysisId: report?.id || null,
+        section: customSection,
+        originalBullet: customBullet,
+        targetRole: report?.targetRole || targetRole,
+      })
+      setCustomRewrite(res)
+    } catch (err) {
+      setErrorMsg(err.message || 'Bullet rewrite failed.')
+    } finally {
+      setRewriting(false)
+    }
+  }
+
+  const copyText = (text, idx) => {
+    navigator.clipboard.writeText(text)
+    setCopiedIndex(idx)
+    setTimeout(() => setCopiedIndex(null), 1800)
+  }
+
+  const selectedResume = resumes.find((r) => String(r.resumeId) === String(selectedResumeId))
+
+  const availableTabs = [
+    { id: 'overview', label: 'Overview' },
+    { id: 'skills', label: 'Skills Analysis' },
+    { id: 'formatting', label: `ATS Formatting (${report?.formattingIssues?.length || 0})` },
+    { id: 'content', label: 'Content & Grammar' },
+    ...(report?.analysisMode === 'JOB_SPECIFIC' ? [{ id: 'jobMatch', label: 'Job Match & Eligibility' }] : []),
+    { id: 'recommendations', label: `Recommendations (${report?.recommendations?.length || 0})` },
+    { id: 'improvement', label: 'Resume Improvement' },
+    { id: 'history', label: `History (${history.length})` },
+  ]
 
   return (
     <div className="ats-page">
       <div className="ats-container">
-
-        {/* ── Compact & To-The-Point Header ── */}
+        {/* Header */}
         <header className="ats-compact-header">
           <div className="ats-header-left">
             <div className="ats-icon-badge">
-              <Icon.Sparkles />
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="16" y1="13" x2="8" y2="13" />
+                <line x1="16" y1="17" x2="8" y2="17" />
+              </svg>
             </div>
             <div>
               <div className="ats-title-row">
-                <h1 className="ats-title">ATS Resume Checker</h1>
-                <span className="ats-ai-tag">✦ AI Powered</span>
+                <h1 className="ats-title">ATS Resume Analysis System</h1>
+                <span className="ats-ai-tag">Hybrid Rule + AI Engine</span>
               </div>
               <p className="ats-subtitle">
-                Analyze your CV against ATS algorithms, detect keyword gaps & get AI bullet point rewrites instantly.
+                Deterministic ATS scoring, skill normalization, formatting checks, and evidence-backed Gemini insights.
               </p>
             </div>
           </div>
-
-          <div className="ats-privacy-pill" title="Strict privacy guarantee: Zero persistence">
-            <Icon.ShieldCheck />
-            <span><strong>Zero CV Storage</strong> — Processed 100% ephemerally in browser memory</span>
-          </div>
+          {onNavigate && (
+            <button type="button" className="ats-btn-secondary" onClick={() => onNavigate('/dashboard')}>
+              ← Dashboard
+            </button>
+          )}
         </header>
 
-        {/* ── Main Input Card (Dual Mode: Upload or Paste) ── */}
-        {!analysisResult && (
-          <div className="ats-input-card">
-            <div className="ats-card-top shadow-sm">
-              <div className="ats-mode-toggle">
+        {errorMsg && (
+          <div className="ats-alert ats-alert-error" role="alert">
+            <span>{errorMsg}</span>
+          </div>
+        )}
+        {infoMsg && (
+          <div className="ats-alert ats-alert-info" role="status">
+            <span>{infoMsg}</span>
+          </div>
+        )}
+
+        {/* Section A & B: Resume Selection + Configuration */}
+        <section className="ats-config-grid">
+          {/* Section A: Resume Selection */}
+          <div className="ats-card">
+            <div className="ats-card-header">
+              <h2>1. Select or Upload Resume</h2>
+              <div className="ats-pill-switch">
                 <button
-                  className={`mode-btn ${inputMode === 'upload' ? 'active' : ''}`}
-                  onClick={() => setInputMode('upload')}
+                  type="button"
+                  className={inputMode === 'saved' ? 'active' : ''}
+                  onClick={() => setInputMode('saved')}
                 >
-                  <Icon.Upload /> Upload File (PDF/DOCX)
+                  Uploaded Resumes ({resumes.length})
                 </button>
                 <button
-                  className={`mode-btn ${inputMode === 'paste' ? 'active' : ''}`}
+                  type="button"
+                  className={inputMode === 'paste' ? 'active' : ''}
                   onClick={() => setInputMode('paste')}
                 >
-                  <Icon.Edit3 /> Paste Resume Text
+                  Paste Text
                 </button>
-              </div>
-
-              <div className="ats-target-role-box">
-                <label htmlFor="target-role-input" className="target-label">
-                  Target Job Title:
-                </label>
-                <input
-                  id="target-role-input"
-                  type="text"
-                  className="target-input"
-                  value={targetRole}
-                  onChange={(e) => setTargetRole(e.target.value)}
-                  placeholder="e.g. Full Stack Developer, Java Engineer..."
-                />
               </div>
             </div>
 
-            {/* Error banner */}
-            {errorMsg && (
-              <div className="ats-error-banner">
-                <Icon.AlertTriangle /> {errorMsg}
-              </div>
-            )}
-
-            {/* Mode 1: File Uploader */}
-            {inputMode === 'upload' && (
-              <div
-                className={`ats-dropzone ${dragging ? 'dragging' : ''}`}
-                onDrop={onDrop}
-                onDragOver={(e) => { e.preventDefault(); setDragging(true) }}
-                onDragLeave={() => setDragging(false)}
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".pdf,.docx,.doc,.txt"
-                  style={{ display: 'none' }}
-                  onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
-                />
-                <div className="dropzone-circle">
-                  <Icon.Upload />
+            {inputMode === 'saved' ? (
+              <div className="ats-resume-select-box">
+                <div className="ats-upload-row">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf,.docx"
+                    style={{ display: 'none' }}
+                    onChange={(e) => handleUploadFile(e.target.files?.[0])}
+                  />
+                  <button
+                    type="button"
+                    className="ats-btn-primary"
+                    disabled={uploading}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    {uploading ? 'Uploading & Validating…' : '+ Upload New Resume (PDF / DOCX)'}
+                  </button>
+                  <span className="ats-muted-note">Max 5 MB · Text-based PDF or DOCX</span>
                 </div>
-                <h3 className="dropzone-heading">
-                  Drop your resume here or <span className="browse-text">browse computer</span>
-                </h3>
-                <p className="dropzone-subtext">Supports PDF, DOCX, DOC, TXT · Maximum 5 MB</p>
 
-                <div className="ats-feature-chips">
-                  <span>✨ Instant AI Audit</span>
-                  <span>🔒 Ephemeral (No Database Saving)</span>
-                  <span>🎯 Role Keyword Match</span>
-                </div>
+                {resumes.length > 0 ? (
+                  <>
+                    <label className="ats-field-label" htmlFor="saved-resume-select">
+                      Choose Existing Resume
+                    </label>
+                    <select
+                      id="saved-resume-select"
+                      className="ats-input"
+                      value={selectedResumeId}
+                      onChange={(e) => setSelectedResumeId(e.target.value)}
+                    >
+                      {resumes.map((r) => (
+                        <option key={r.resumeId} value={r.resumeId}>
+                          {r.fileName || `Resume #${r.resumeId}`} — {formatDate(r.uploadDate)} ({formatBytes(r.fileSize)})
+                        </option>
+                      ))}
+                    </select>
+
+                    {selectedResume && (
+                      <div className="ats-selected-meta">
+                        <div>
+                          <strong>{selectedResume.fileName || `Resume #${selectedResume.resumeId}`}</strong>
+                          <div className="ats-muted-note">
+                            Uploaded: {formatDate(selectedResume.uploadDate)} · Size: {formatBytes(selectedResume.fileSize)}
+                          </div>
+                        </div>
+                        {selectedResume.resumeUrl && (
+                          <a
+                            href={selectedResume.resumeUrl}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="ats-btn-secondary"
+                          >
+                            Preview File ↗
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <p className="ats-muted-note">
+                    No uploaded resumes yet. Upload a PDF/DOCX above or switch to Paste Text.
+                  </p>
+                )}
               </div>
-            )}
-
-            {/* Mode 2: Paste Text Direct */}
-            {inputMode === 'paste' && (
-              <div className="ats-paste-area">
+            ) : (
+              <div className="ats-paste-box">
                 <textarea
                   className="ats-textarea"
-                  rows={9}
-                  placeholder="Paste your full CV / Resume plain text content here..."
+                  rows={8}
                   value={resumeText}
                   onChange={(e) => setResumeText(e.target.value)}
+                  placeholder="Paste your plain resume text here (minimum 40 characters)..."
                 />
-                <div className="paste-actions">
-                  <span className="char-count">{resumeText.length} characters</span>
-                  <button
-                    className="btn-analyze-primary"
-                    disabled={analyzing || !resumeText.trim()}
-                    onClick={handlePasteSubmit}
-                  >
-                    {analyzing ? <span className="spinner" /> : <Icon.Zap />}
-                    Analyze ATS Score
-                  </button>
-                </div>
+                <div className="ats-char-count">{resumeText.length} characters</div>
               </div>
             )}
+          </div>
 
-            {/* Quick Sample Trigger */}
-            <div className="ats-sample-bar">
-              <span>Don't have a CV file ready right now?</span>
-              <button className="sample-link-btn" onClick={loadSampleResume}>
-                ⚡ Try Demo Sample Resume
+          {/* Section B: Analysis Configuration */}
+          <div className="ats-card">
+            <div className="ats-card-header">
+              <h2>2. Analysis Configuration</h2>
+            </div>
+
+            <div className="ats-mode-cards">
+              <button
+                type="button"
+                className={`ats-mode-card ${analysisMode === 'GENERAL' ? 'active' : ''}`}
+                onClick={() => setAnalysisMode('GENERAL')}
+              >
+                <strong>General ATS Analysis</strong>
+                <span>Parseability, sections, skills & formatting quality</span>
+              </button>
+              <button
+                type="button"
+                className={`ats-mode-card ${analysisMode === 'JOB_SPECIFIC' ? 'active' : ''}`}
+                onClick={() => setAnalysisMode('JOB_SPECIFIC')}
+              >
+                <strong>Job Description Analysis</strong>
+                <span>Match skills, projects & eligibility against a JD</span>
               </button>
             </div>
-          </div>
-        )}
 
-        {/* Loading State Overlay */}
-        {analyzing && (
-          <div className="ats-loading-state">
-            <div className="ats-loading-spinner" />
-            <h3>Analyzing your resume...</h3>
-            <p>Checking ATS parsing rules, keyword density, and bullet impact for <strong>"{targetRole}"</strong></p>
-          </div>
-        )}
-
-        {/* ── ANALYSIS RESULTS SECTION ── */}
-        {analysisResult && !analyzing && (
-          <div className="ats-results-wrapper">
-
-            {/* Active CV Bar */}
-            <div className="ats-file-banner">
-              <div className="file-info-left">
-                <div className="file-icon-box"><Icon.FileText /></div>
-                <div>
-                  <div className="file-title-text">{fileName || 'Active Resume Evaluation'}</div>
-                  <div className="file-sub-text">
-                    Target Role: <strong>{targetRole}</strong> · 🔒 Ephemeral Memory Only (Not Stored)
-                  </div>
-                </div>
-              </div>
-
-              <div className="file-banner-actions">
-                <button className="banner-btn" onClick={handleCopyReport}>
-                  <Icon.Copy /> {copied ? 'Copied Report!' : 'Copy Summary'}
-                </button>
-                <button className="banner-btn danger" onClick={handleClear}>
-                  <Icon.Trash /> Clear & New Check
-                </button>
-              </div>
-            </div>
-
-            {/* Top Score Banner Grid */}
-            <div className="ats-score-grid">
-              {/* Score Circular Gauge */}
-              <div className="ats-score-card">
-                <div className="gauge-wrap">
-                  <svg viewBox="0 0 120 120" className="gauge-svg">
-                    <circle cx="60" cy="60" r="50" className="gauge-bg" />
-                    <circle
-                      cx="60"
-                      cy="60"
-                      r="50"
-                      className="gauge-fill"
-                      strokeDasharray={`${2 * Math.PI * 50 * (analysisResult.atsScore / 100)} ${2 * Math.PI * 50}`}
-                      style={{ stroke: getScoreColor(analysisResult.atsScore) }}
-                    />
-                  </svg>
-                  <div className="gauge-text">
-                    <span className="gauge-number" style={{ color: getScoreColor(analysisResult.atsScore) }}>
-                      {analysisResult.atsScore}%
-                    </span>
-                    <span className="gauge-label">ATS Score</span>
-                  </div>
-                </div>
-
-                <div className="score-meta">
-                  <div className="score-badge" style={{ background: `${getScoreColor(analysisResult.atsScore)}15`, color: getScoreColor(analysisResult.atsScore) }}>
-                    {analysisResult.atsScore >= 80 ? '🎉 High ATS Pass Likelihood' : analysisResult.atsScore >= 60 ? '⚠️ Moderate Match (Needs Polish)' : '🚨 High Risk of Rejection'}
-                  </div>
-                  <p className="score-summary-p">{analysisResult.summary}</p>
-                </div>
-              </div>
-
-              {/* Action Items List */}
-              <div className="ats-actions-card">
-                <div className="card-header-clean">
-                  <Icon.Zap /> Top AI Recommendations
-                </div>
-                <div className="action-items-list">
-                  {analysisResult.topActionItems?.map((item, idx) => (
-                    <div key={idx} className="action-item">
-                      <span className="action-num">{idx + 1}</span>
-                      <span className="action-text">{item}</span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-
-            {/* Tabs for Detailed Breakdown */}
-            <div className="ats-tabs-bar">
-              {[
-                { id: 'score', label: '📊 Category Breakdown' },
-                { id: 'bullets', label: '💡 AI Bullet Rewriter' },
-                { id: 'keywords', label: '🔑 Keyword Gap Analysis' },
-                { id: 'sections', label: '⚠️ Missing Sections' },
-              ].map(({ id, label }) => (
-                <button
-                  key={id}
-                  className={`tab-btn ${activeTab === id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(id)}
+            <div className="ats-form-row">
+              <div>
+                <label className="ats-field-label">Experience Level</label>
+                <select
+                  className="ats-input"
+                  value={candidateLevel}
+                  onChange={(e) => setCandidateLevel(e.target.value)}
                 >
-                  {label}
+                  <option value="STUDENT">Student</option>
+                  <option value="FRESHER">Fresher</option>
+                  <option value="ENTRY_LEVEL">Entry-level</option>
+                  <option value="EXPERIENCED">Experienced</option>
+                </select>
+              </div>
+              <div>
+                <label className="ats-field-label">Target Job Role</label>
+                <input
+                  type="text"
+                  className="ats-input"
+                  value={targetRole}
+                  onChange={(e) => setTargetRole(e.target.value)}
+                  placeholder="e.g., Java Backend Developer"
+                />
+              </div>
+            </div>
+
+            {analysisMode === 'JOB_SPECIFIC' && (
+              <>
+                <div style={{ marginTop: '0.75rem' }}>
+                  <label className="ats-field-label">Company Name (Optional)</label>
+                  <input
+                    type="text"
+                    className="ats-input"
+                    value={companyName}
+                    onChange={(e) => setCompanyName(e.target.value)}
+                    placeholder="e.g., TCS, Infosys, Amazon"
+                  />
+                </div>
+                <div style={{ marginTop: '0.75rem' }}>
+                  <label className="ats-field-label">Complete Job Description *</label>
+                  <textarea
+                    className="ats-textarea"
+                    rows={5}
+                    value={jobDescription}
+                    onChange={(e) => setJobDescription(e.target.value)}
+                    placeholder="Paste the full job description including required skills, preferred skills, and qualifications..."
+                  />
+                  <div className="ats-char-count">{jobDescription.length} characters</div>
+                </div>
+              </>
+            )}
+
+            <label className="ats-consent-box">
+              <input
+                type="checkbox"
+                checked={aiConsent}
+                onChange={(e) => setAiConsent(e.target.checked)}
+              />
+              <span>
+                <strong>Enable Gemini AI semantic analysis</strong> — Sanitized resume text (personal email, phone, and IDs redacted) is sent to Gemini for semantic skill matching, grammar review, and bullet rewrites. Uncheck for local rule-based analysis only.
+              </span>
+            </label>
+
+            <div className="ats-action-bar">
+              <button
+                type="button"
+                className="ats-btn-primary ats-btn-lg"
+                disabled={analyzing || uploading}
+                onClick={() => handleAnalyze(false)}
+              >
+                {analyzing ? 'Analyzing Resume…' : 'Analyze Resume'}
+              </button>
+              {report && (
+                <button
+                  type="button"
+                  className="ats-btn-secondary"
+                  disabled={analyzing}
+                  onClick={() => handleAnalyze(true)}
+                >
+                  Re-run Fresh Analysis
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
+
+        {/* Section C: Honest Analysis Progress */}
+        {analyzing && (
+          <section className="ats-card ats-progress-card">
+            <h3>Processing Resume Analysis</h3>
+            <div className="ats-stages-list">
+              {STAGES.map((stage, idx) => (
+                <div
+                  key={stage}
+                  className={`ats-stage-item ${idx === activeStageIndex ? 'current' : idx < activeStageIndex ? 'started' : ''}`}
+                >
+                  <span className="ats-stage-dot" />
+                  <span>{stage}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Section D: Results Dashboard */}
+        {report && !analyzing && (
+          <section className="ats-results-wrap">
+            <div className="ats-card ats-score-hero">
+              <div className="ats-score-ring-wrap">
+                <svg viewBox="0 0 120 120" className="ats-score-svg">
+                  <circle cx="60" cy="60" r="52" className="ats-ring-bg" />
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="52"
+                    className="ats-ring-fg"
+                    style={{
+                      stroke: getScoreColor(report.atsScore || 0),
+                      strokeDasharray: `${((report.atsScore || 0) / 100) * 326.7} 326.7`,
+                    }}
+                  />
+                </svg>
+                <div className="ats-score-center">
+                  <span className="ats-score-num">{Math.round(report.atsScore || 0)}</span>
+                  <span className="ats-score-denom">/ 100</span>
+                </div>
+              </div>
+
+              <div className="ats-score-meta">
+                <div className="ats-badges-row">
+                  <span className="ats-badge ats-badge-primary">{report.scoreClassification}</span>
+                  <span className="ats-badge">{report.analysisMode === 'JOB_SPECIFIC' ? 'Job Description Match' : 'General ATS'}</span>
+                  <span className={`ats-badge ${report.status === 'PARTIAL' ? 'ats-badge-warn' : 'ats-badge-ok'}`}>
+                    {report.status === 'PARTIAL' ? 'Partial (Rule-Based Fallback)' : report.aiUsed ? 'Complete (Rule + AI)' : 'Complete (Rule-Based)'}
+                  </span>
+                  {report.cached && <span className="ats-badge">Cached Result</span>}
+                </div>
+                <h2>{report.resumeName} — {report.targetRole}</h2>
+                <p className="ats-summary-text">{report.summary}</p>
+                <div className="ats-muted-note">
+                  Analyzed: {formatDate(report.createdAt)} · Scoring v{report.scoringVersion} · Engine: {report.modelVersion}
+                </div>
+                <div className="ats-disclaimer-box">{report.disclaimer}</div>
+              </div>
+            </div>
+
+            {/* Category Breakdown Bars */}
+            <div className="ats-card">
+              <h3>Score Breakdown</h3>
+              <div className="ats-breakdown-grid">
+                {(report.scoreBreakdown || []).map((cat) => {
+                  const pct = cat.maxScore > 0 ? (cat.earnedScore / cat.maxScore) * 100 : 0
+                  return (
+                    <div key={cat.category} className="ats-cat-card">
+                      <div className="ats-cat-top">
+                        <strong>{cat.category}</strong>
+                        <span>
+                          {cat.evaluated ? `${cat.earnedScore} / ${cat.maxScore}` : 'Not Applicable'}
+                        </span>
+                      </div>
+                      <div className="ats-bar-track">
+                        <div
+                          className="ats-bar-fill"
+                          style={{
+                            width: `${cat.evaluated ? pct : 0}%`,
+                            backgroundColor: cat.evaluated ? getScoreColor(pct) : '#9CA3AF',
+                          }}
+                        />
+                      </div>
+                      <p className="ats-cat-exp">{cat.explanation}</p>
+                    </div>
+                  )
+                })}
+              </div>
+            </div>
+
+            {/* Tabs */}
+            <div className="ats-tabs">
+              {availableTabs.map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  className={`ats-tab-btn ${activeTab === t.id ? 'active' : ''}`}
+                  onClick={() => setActiveTab(t.id)}
+                >
+                  {t.label}
                 </button>
               ))}
             </div>
 
-            {/* TAB 1: CATEGORY BREAKDOWN */}
-            {activeTab === 'score' && (
-              <div className="ats-tab-content card-box">
-                <h3 className="tab-title">ATS Parsing Category Scores</h3>
-                <p className="tab-desc">Detailed evaluation across six core ATS criteria:</p>
-
-                <div className="categories-list">
-                  {analysisResult.breakdown?.map((cat, i) => (
-                    <div key={i} className="cat-row">
-                      <div className="cat-header">
-                        <span className="cat-name">{cat.category}</span>
-                        <span className="cat-pct" style={{ color: getScoreColor(cat.score) }}>
-                          {cat.score}%
-                        </span>
-                      </div>
-                      <div className="cat-bar-bg">
-                        <div
-                          className="cat-bar-fill"
-                          style={{ width: `${cat.score}%`, background: getScoreColor(cat.score) }}
-                        />
-                      </div>
-                      <div className="cat-feedback">{cat.feedback}</div>
+            {/* Tab Content */}
+            {activeTab === 'overview' && (
+              <div className="ats-tab-grid">
+                <div className="ats-card">
+                  <h3>Strengths</h3>
+                  <ul className="ats-list">
+                    {(report.strengths || []).map((s, i) => <li key={i}>✅ {s}</li>)}
+                  </ul>
+                  {report.parsedResume && (
+                    <div className="ats-parsed-pills">
+                      <span>Pages: {report.parsedResume.pageCount}</span>
+                      <span>Words: {report.parsedResume.wordCount}</span>
+                      <span>Email: {report.parsedResume.hasEmail ? 'Yes' : 'No'}</span>
+                      <span>Phone: {report.parsedResume.hasPhone ? 'Yes' : 'No'}</span>
+                      <span>Sections: {(report.parsedResume.detectedSections || []).join(', ') || 'None'}</span>
                     </div>
-                  ))}
+                  )}
                 </div>
-              </div>
-            )}
 
-            {/* TAB 2: AI BULLET REWRITER */}
-            {activeTab === 'bullets' && (
-              <div className="ats-tab-content card-box">
-                <h3 className="tab-title">AI Bullet Point Optimization</h3>
-                <p className="tab-desc">
-                  Convert weak resume bullets into high-impact, STAR-formatted ATS bullet points with action verbs and metrics:
-                </p>
-
-                <div className="bullets-rewriter-grid">
-                  {analysisResult.bulletImprovements?.map((item, i) => (
-                    <div key={i} className="bullet-rewrite-card">
-                      <div className="rewrite-block weak">
-                        <div className="rewrite-tag red">❌ Before (Weak Bullet)</div>
-                        <p className="rewrite-text">{item.original}</p>
-                      </div>
-
-                      <div className="rewrite-arrow">
-                        <Icon.ArrowRight />
-                      </div>
-
-                      <div className="rewrite-block strong">
-                        <div className="rewrite-tag green">✨ After (AI Optimized ATS Bullet)</div>
-                        <p className="rewrite-text">{item.improved}</p>
-                      </div>
-
-                      <div className="rewrite-reason">
-                        <strong>Why it improves score:</strong> {item.reason}
-                      </div>
-                    </div>
-                  ))}
+                <div className="ats-card">
+                  <h3>Areas to Improve & Notes</h3>
+                  <ul className="ats-list">
+                    {(report.weaknesses || []).map((w, i) => <li key={i}>⚠️ {w}</li>)}
+                    {(report.uncertainties || []).map((u, i) => <li key={`u-${i}`} className="ats-muted-note">ℹ️ {u}</li>)}
+                  </ul>
                 </div>
-              </div>
-            )}
 
-            {/* TAB 3: KEYWORD GAP ANALYSIS */}
-            {activeTab === 'keywords' && (
-              <div className="ats-tab-content card-box">
-                <h3 className="tab-title">Role Keyword Gap Analysis ({targetRole})</h3>
-                <p className="tab-desc">
-                  ATS bots screen for critical hard skills and industry terms associated with <strong>"{targetRole}"</strong>:
-                </p>
-
-                <div className="kw-comparison-grid">
-                  {/* Found Keywords */}
-                  <div className="kw-box found">
-                    <h4 className="kw-box-title green"><Icon.CheckCircle /> Keywords Present in Your CV ({analysisResult.presentKeywords?.length || 0})</h4>
-                    <div className="kw-chips-wrap">
-                      {analysisResult.presentKeywords?.map((kw) => (
-                        <span key={kw} className="chip found-chip">✓ {kw}</span>
+                {(report.integrationActions || []).length > 0 && (
+                  <div className="ats-card ats-full-span">
+                    <h3>Recommended Next Steps in PrepPilot</h3>
+                    <div className="ats-actions-grid">
+                      {report.integrationActions.map((act, idx) => (
+                        <div key={idx} className="ats-next-card">
+                          <strong>{act.title}</strong>
+                          <p>{act.description}</p>
+                          {onNavigate && (
+                            <button
+                              type="button"
+                              className="ats-btn-secondary"
+                              onClick={() => onNavigate(act.route)}
+                            >
+                              Open Module →
+                            </button>
+                          )}
+                        </div>
                       ))}
                     </div>
                   </div>
-
-                  {/* Missing Keywords */}
-                  <div className="kw-box missing">
-                    <h4 className="kw-box-title amber"><Icon.AlertTriangle /> Recommended Missing Keywords ({analysisResult.missingKeywords?.length || 0})</h4>
-                    <div className="kw-chips-wrap">
-                      {analysisResult.missingKeywords?.map((kw) => (
-                        <span key={kw} className="chip missing-chip">+ Add {kw}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
-            {/* TAB 4: MISSING SECTIONS */}
-            {activeTab === 'sections' && (
-              <div className="ats-tab-content card-box">
-                <h3 className="tab-title">Missing Sections & Structural Alerts</h3>
-                <p className="tab-desc">Ensure your resume contains all standard ATS sections:</p>
+            {activeTab === 'skills' && report.skillAnalysis && (
+              <div className="ats-card">
+                <h3>Skills Analysis</h3>
+                {report.analysisMode === 'JOB_SPECIFIC' && (
+                  <div className="ats-skill-stats">
+                    <span>Required Match: <strong>{report.skillAnalysis.requiredSkillMatchPercentage}%</strong></span>
+                    <span>Preferred Match: <strong>{report.skillAnalysis.preferredSkillMatchPercentage}%</strong></span>
+                    <span>Overall Match: <strong>{report.skillAnalysis.overallSkillMatchPercentage}%</strong></span>
+                  </div>
+                )}
 
-                <div className="missing-sections-list">
-                  {analysisResult.missingSections?.map((item, i) => (
-                    <div key={i} className={`missing-card severity-${item.severity}`}>
-                      <div className="missing-header">
-                        <span className="missing-title">{item.section}</span>
-                        <span className={`severity-tag ${item.severity}`}>
-                          {item.severity === 'high' ? 'High Impact' : item.severity === 'medium' ? 'Recommended' : 'Optional'}
-                        </span>
+                {report.analysisMode === 'JOB_SPECIFIC' && (
+                  <div className="ats-skill-groups">
+                    <SkillMatchGroup title="Matched Required Skills" items={report.skillAnalysis.matchedRequiredSkills} badgeClass="green" label="Matched" />
+                    <SkillMatchGroup title="Matched Preferred Skills" items={report.skillAnalysis.matchedPreferredSkills} badgeClass="green" label="Matched" />
+                    <SkillMatchGroup title="Partially Matched Skills" items={report.skillAnalysis.partiallyMatchedSkills} badgeClass="amber" label="Partial Match" />
+                    <MissingSkillGroup title="Missing Required Skills" items={report.skillAnalysis.missingRequiredSkills} badgeClass="red" label="Not Found" />
+                    <MissingSkillGroup title="Missing Preferred Skills" items={report.skillAnalysis.missingPreferredSkills} badgeClass="gray" label="Not Found" />
+                  </div>
+                )}
+
+                <h4 style={{ marginTop: '1.25rem' }}>Extracted & Normalized Resume Skills ({report.skillAnalysis.extractedSkills?.length || 0})</h4>
+                <div className="ats-extracted-grid">
+                  {(report.skillAnalysis.extractedSkills || []).map((s, idx) => (
+                    <div key={idx} className="ats-skill-chip-card">
+                      <div className="ats-skill-chip-top">
+                        <strong>{s.canonicalName}</strong>
+                        <span className="ats-badge">{s.category}</span>
                       </div>
-                      <p className="missing-reason">{item.reason}</p>
+                      <div className="ats-muted-note">Section: {s.section}</div>
+                      {s.evidence && <div className="ats-evidence">“{s.evidence}”</div>}
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
-          </div>
+            {activeTab === 'formatting' && (
+              <div className="ats-card">
+                <h3>ATS Formatting & Parseability Checks</h3>
+                {(report.formattingIssues || []).length === 0 ? (
+                  <p>No formatting or parseability issues detected.</p>
+                ) : (
+                  <div className="ats-issues-list">
+                    {report.formattingIssues.map((iss) => (
+                      <div key={iss.issueId} className={`ats-issue-item sev-${iss.severity?.toLowerCase()}`}>
+                        <div className="ats-issue-top">
+                          <strong>{iss.title}</strong>
+                          <span className="ats-badge">{iss.severity}</span>
+                          {iss.compatibilityRisk && <span className="ats-badge">Compatibility Risk</span>}
+                        </div>
+                        <p>{iss.description}</p>
+                        <div className="ats-muted-note">Evidence: {iss.evidence}</div>
+                        <div className="ats-fix-line"><strong>Fix:</strong> {iss.recommendation}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'content' && (
+              <div className="ats-card">
+                <h3>Content Quality, Grammar & Section Insights</h3>
+                {report.contentEvaluation && (
+                  <div className="ats-skill-stats">
+                    <span>Clarity: <strong>{report.contentEvaluation.clarity}</strong></span>
+                    <span>Specificity: <strong>{report.contentEvaluation.specificity}</strong></span>
+                    <span>Action Orientation: <strong>{report.contentEvaluation.actionOrientation}</strong></span>
+                    <span>Achievements: <strong>{report.contentEvaluation.achievementEvidence}</strong></span>
+                  </div>
+                )}
+
+                {(report.grammarIssues || []).length > 0 && (
+                  <div style={{ marginTop: '1rem' }}>
+                    <h4>Grammar & Readability Suggestions</h4>
+                    {report.grammarIssues.map((g, i) => (
+                      <div key={i} className="ats-issue-item">
+                        <div><strong>Original:</strong> {g.originalText}</div>
+                        <div><strong>Suggested:</strong> {g.correctedText}</div>
+                        <div className="ats-muted-note">{g.explanation}</div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {(report.projectAnalysis || []).length > 0 && (
+                  <div style={{ marginTop: '1rem' }}>
+                    <h4>Project Relevance</h4>
+                    {report.projectAnalysis.map((p, i) => (
+                      <div key={i} className="ats-issue-item">
+                        <strong>{p.projectName}</strong> <span className="ats-badge">Relevance: {p.relevance}</span>
+                        {(p.improvements || []).length > 0 && (
+                          <div className="ats-muted-note">Improvements: {p.improvements.join('; ')}</div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'jobMatch' && (
+              <div className="ats-card">
+                <h3>Eligibility & Job Match</h3>
+                <p className="ats-muted-note">Eligibility checks are evaluated separately from your ATS score.</p>
+                <div className="ats-issues-list">
+                  {(report.eligibilityChecks || []).map((chk, idx) => (
+                    <div key={idx} className="ats-issue-item">
+                      <div className="ats-issue-top">
+                        <strong>{chk.requirement}</strong>
+                        <span className="ats-badge">{chk.label}</span>
+                      </div>
+                      <p>{chk.details}</p>
+                    </div>
+                  ))}
+                </div>
+                {(report.eligibilityConcerns || []).length > 0 && (
+                  <div style={{ marginTop: '1rem' }}>
+                    <h4>Mandatory Eligibility Concerns</h4>
+                    <ul className="ats-list">
+                      {report.eligibilityConcerns.map((c, i) => <li key={i}>⚠️ {c}</li>)}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'recommendations' && (
+              <div className="ats-card">
+                <h3>Prioritized Recommendations</h3>
+                {(report.recommendations || []).length === 0 ? (
+                  <p>No additional recommendations at this time.</p>
+                ) : (
+                  <div className="ats-issues-list">
+                    {report.recommendations.map((rec, idx) => (
+                      <div key={idx} className="ats-issue-item">
+                        <div className="ats-issue-top">
+                          <strong>{rec.title}</strong>
+                          <span className="ats-badge">{rec.priority}</span>
+                          <span className="ats-badge">{rec.affectedScoreCategory}</span>
+                        </div>
+                        <p><strong>Issue:</strong> {rec.issue}</p>
+                        <p><strong>Why it matters:</strong> {rec.whyItMatters}</p>
+                        <p className="ats-muted-note"><strong>Evidence:</strong> {rec.evidence}</p>
+                        <p className="ats-fix-line"><strong>How to fix:</strong> {rec.howToFix}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {activeTab === 'improvement' && (
+              <div className="ats-card">
+                <h3>Resume Bullet Improvement</h3>
+                <p className="ats-muted-note">
+                  Your uploaded resume file is never modified automatically. Copy improved bullets manually after verifying all facts and metrics.
+                </p>
+
+                <div className="ats-rewrite-tool">
+                  <h4>Rewrite a Custom Bullet Point</h4>
+                  <div className="ats-form-row">
+                    <select className="ats-input" value={customSection} onChange={(e) => setCustomSection(e.target.value)}>
+                      <option value="PROJECTS">Projects</option>
+                      <option value="EXPERIENCE">Work Experience</option>
+                      <option value="INTERNSHIPS">Internships</option>
+                    </select>
+                    <button type="button" className="ats-btn-primary" disabled={rewriting || !customBullet.trim()} onClick={handleRewriteCustomBullet}>
+                      {rewriting ? 'Rewriting…' : 'Rewrite Bullet'}
+                    </button>
+                  </div>
+                  <textarea
+                    className="ats-textarea"
+                    rows={3}
+                    value={customBullet}
+                    onChange={(e) => setCustomBullet(e.target.value)}
+                    placeholder="Paste a resume bullet point to improve..."
+                  />
+                  {customRewrite && (
+                    <div className="ats-bullet-pair">
+                      <div>
+                        <span className="ats-badge">Original</span>
+                        <p>{customRewrite.originalText}</p>
+                      </div>
+                      <div>
+                        <span className="ats-badge ats-badge-ok">Improved</span>
+                        <p>{customRewrite.improvedText}</p>
+                        <div className="ats-muted-note">{customRewrite.reason}</div>
+                        {customRewrite.needsMetrics && (
+                          <div className="ats-badge ats-badge-warn">Add real measurable metrics before using</div>
+                        )}
+                        <button type="button" className="ats-btn-secondary" onClick={() => copyText(customRewrite.improvedText, 'custom')}>
+                          {copiedIndex === 'custom' ? 'Copied ✓' : 'Copy Improved'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {(report.rewrittenBullets || []).map((b, idx) => (
+                  <div key={idx} className="ats-bullet-pair">
+                    <div>
+                      <span className="ats-badge">Original ({b.section})</span>
+                      <p>{b.originalText}</p>
+                    </div>
+                    <div>
+                      <span className="ats-badge ats-badge-ok">Improved</span>
+                      <p>{b.improvedText}</p>
+                      <div className="ats-muted-note">{b.reason}</div>
+                      {b.needsMetrics && (
+                        <div className="ats-badge ats-badge-warn">Needs real metrics from your actual work</div>
+                      )}
+                      <button type="button" className="ats-btn-secondary" onClick={() => copyText(b.improvedText, idx)}>
+                        {copiedIndex === idx ? 'Copied ✓' : 'Copy Improved'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {activeTab === 'history' && (
+              <AnalysisHistoryPanel
+                history={history}
+                loading={loadingHistory}
+                page={historyPage}
+                totalPages={historyTotalPages}
+                compareIds={compareIds}
+                comparison={comparison}
+                comparing={comparing}
+                onPageChange={loadHistory}
+                onView={handleViewReport}
+                onDelete={handleDeleteReport}
+                onToggleCompare={toggleCompareSelection}
+                onCompare={handleCompare}
+              />
+            )}
+          </section>
         )}
 
+        {/* Show history even before running a new analysis */}
+        {!report && isAuthed && history.length > 0 && !analyzing && (
+          <AnalysisHistoryPanel
+            history={history}
+            loading={loadingHistory}
+            page={historyPage}
+            totalPages={historyTotalPages}
+            compareIds={compareIds}
+            comparison={comparison}
+            comparing={comparing}
+            onPageChange={loadHistory}
+            onView={handleViewReport}
+            onDelete={handleDeleteReport}
+            onToggleCompare={toggleCompareSelection}
+            onCompare={handleCompare}
+          />
+        )}
       </div>
+    </div>
+  )
+}
+
+function SkillMatchGroup({ title, items, badgeClass, label }) {
+  if (!items || items.length === 0) return null
+  return (
+    <div className="ats-skill-group">
+      <h4>{title} ({items.length})</h4>
+      <div className="ats-extracted-grid">
+        {items.map((item, i) => (
+          <div key={i} className="ats-skill-chip-card">
+            <div className="ats-skill-chip-top">
+              <strong>{item.requiredSkill}</strong>
+              <span className={`ats-status-pill ${badgeClass}`}>{label}</span>
+            </div>
+            <div className="ats-muted-note">{item.reason}</div>
+            {item.evidence && <div className="ats-evidence">“{item.evidence}”</div>}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function MissingSkillGroup({ title, items, badgeClass, label }) {
+  if (!items || items.length === 0) return null
+  return (
+    <div className="ats-skill-group">
+      <h4>{title} ({items.length})</h4>
+      <div className="ats-extracted-grid">
+        {items.map((item, i) => (
+          <div key={i} className="ats-skill-chip-card">
+            <div className="ats-skill-chip-top">
+              <strong>{item.skill}</strong>
+              <span className={`ats-status-pill ${badgeClass}`}>{label}</span>
+            </div>
+            <div className="ats-muted-note">{item.recommendation}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AnalysisHistoryPanel({
+  history,
+  loading,
+  page,
+  totalPages,
+  compareIds,
+  comparison,
+  comparing,
+  onPageChange,
+  onView,
+  onDelete,
+  onToggleCompare,
+  onCompare,
+}) {
+  return (
+    <div className="ats-card">
+      <div className="ats-card-header">
+        <h3>Analysis History</h3>
+        <button
+          type="button"
+          className="ats-btn-primary"
+          disabled={compareIds.length !== 2 || comparing}
+          onClick={onCompare}
+        >
+          {comparing ? 'Comparing…' : `Compare Selected (${compareIds.length}/2)`}
+        </button>
+      </div>
+
+      {loading ? (
+        <p className="ats-muted-note">Loading analysis history…</p>
+      ) : history.length === 0 ? (
+        <p className="ats-muted-note">No saved analyses yet.</p>
+      ) : (
+        <div className="ats-table-wrap">
+          <table className="ats-history-table">
+            <thead>
+              <tr>
+                <th>Compare</th>
+                <th>Resume</th>
+                <th>Target Role</th>
+                <th>Company</th>
+                <th>Mode</th>
+                <th>Score</th>
+                <th>Date</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {history.map((h) => (
+                <tr key={h.id}>
+                  <td>
+                    <input
+                      type="checkbox"
+                      checked={compareIds.includes(h.id)}
+                      onChange={() => onToggleCompare(h.id)}
+                    />
+                  </td>
+                  <td>{h.resumeName}</td>
+                  <td>{h.targetRole}</td>
+                  <td>{h.companyName || '—'}</td>
+                  <td>{h.analysisMode === 'JOB_SPECIFIC' ? 'Job Match' : 'General'}</td>
+                  <td><strong>{h.atsScore != null ? `${h.atsScore}/100` : '—'}</strong></td>
+                  <td>{formatDate(h.createdAt)}</td>
+                  <td className="ats-history-actions">
+                    <button type="button" className="ats-btn-secondary" onClick={() => onView(h.id)}>View</button>
+                    <button type="button" className="ats-btn-danger" onClick={() => onDelete(h.id)}>Delete</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="ats-pagination">
+          <button type="button" className="ats-btn-secondary" disabled={page <= 0} onClick={() => onPageChange(page - 1)}>
+            Previous
+          </button>
+          <span>Page {page + 1} of {totalPages}</span>
+          <button type="button" className="ats-btn-secondary" disabled={page + 1 >= totalPages} onClick={() => onPageChange(page + 1)}>
+            Next
+          </button>
+        </div>
+      )}
+
+      {comparison && (
+        <div className="ats-comparison-panel">
+          <h4>Comparison Result</h4>
+          <div className={`ats-alert ${comparison.directlyComparable ? 'ats-alert-info' : 'ats-alert-error'}`}>
+            {comparison.comparabilityNote}
+          </div>
+          <div className="ats-skill-stats">
+            <span>Previous Score: <strong>{comparison.previousScore}</strong></span>
+            <span>Current Score: <strong>{comparison.currentScore}</strong></span>
+            <span>Difference: <strong>{comparison.scoreDifference >= 0 ? `+${comparison.scoreDifference}` : comparison.scoreDifference}</strong></span>
+          </div>
+          <div className="ats-breakdown-grid">
+            {(comparison.categoryDeltas || []).map((d) => (
+              <div key={d.category} className="ats-cat-card">
+                <div className="ats-cat-top">
+                  <strong>{d.category}</strong>
+                  <span>{d.previousScore} → {d.currentScore} ({d.delta >= 0 ? `+${d.delta}` : d.delta})</span>
+                </div>
+              </div>
+            ))}
+          </div>
+          {(comparison.newlyMatchedSkills || []).length > 0 && (
+            <p><strong>Newly Matched Skills:</strong> {comparison.newlyMatchedSkills.join(', ')}</p>
+          )}
+          {(comparison.resolvedFormattingIssues || []).length > 0 && (
+            <p><strong>Resolved Formatting Issues:</strong> {comparison.resolvedFormattingIssues.join(', ')}</p>
+          )}
+        </div>
+      )}
     </div>
   )
 }

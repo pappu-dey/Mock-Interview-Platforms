@@ -988,3 +988,528 @@
     grid-template-columns: 1fr;
   }
 }
+
+
+/* ─── Hybrid ATS Analysis System Additions ───────────────────────────────── */
+.ats-config-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  gap: 1.25rem;
+}
+
+.ats-card {
+  background: var(--surface, #FFFFFF);
+  border: 1px solid var(--border-color, #E5E7EB);
+  border-radius: 14px;
+  padding: 1.25rem 1.4rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.ats-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ats-card-header h2,
+.ats-card h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.ats-pill-switch {
+  display: inline-flex;
+  background: var(--bg-body, #F3F4F6);
+  padding: 3px;
+  border-radius: 8px;
+  gap: 4px;
+}
+
+.ats-pill-switch button {
+  border: none;
+  background: transparent;
+  padding: 0.35rem 0.7rem;
+  border-radius: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  color: var(--ink-muted, #6B7280);
+}
+
+.ats-pill-switch button.active {
+  background: var(--surface, #FFFFFF);
+  color: var(--text-color, #111827);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.ats-field-label {
+  display: block;
+  font-size: 0.8rem;
+  font-weight: 600;
+  margin-bottom: 0.35rem;
+  color: var(--ink-muted, #4B5563);
+}
+
+.ats-input,
+.ats-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--border-color, #D1D5DB);
+  background: var(--bg-body, #F9FAFB);
+  color: var(--text-color, #111827);
+  border-radius: 8px;
+  padding: 0.55rem 0.75rem;
+  font-size: 0.88rem;
+  font-family: inherit;
+}
+
+.ats-mode-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.ats-mode-card {
+  text-align: left;
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  background: var(--bg-body, #F9FAFB);
+  color: var(--text-color, #111827);
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.ats-mode-card span {
+  font-size: 0.75rem;
+  color: var(--ink-muted, #6B7280);
+}
+
+.ats-mode-card.active {
+  border-color: #6366F1;
+  background: rgba(99, 102, 241, 0.08);
+}
+
+.ats-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.ats-consent-box {
+  display: flex;
+  gap: 0.6rem;
+  align-items: flex-start;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  padding: 0.65rem 0.8rem;
+  border-radius: 8px;
+  background: rgba(99, 102, 241, 0.06);
+  border: 1px solid rgba(99, 102, 241, 0.2);
+}
+
+.ats-action-bar {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.ats-btn-primary {
+  background: linear-gradient(135deg, #6366F1 0%, #4F46E5 100%);
+  color: #FFFFFF;
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 1rem;
+  font-weight: 600;
+  font-size: 0.86rem;
+  cursor: pointer;
+}
+
+.ats-btn-primary:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ats-btn-lg {
+  padding: 0.7rem 1.35rem;
+  font-size: 0.92rem;
+}
+
+.ats-btn-secondary {
+  background: var(--bg-body, #F3F4F6);
+  color: var(--text-color, #111827);
+  border: 1px solid var(--border-color, #D1D5DB);
+  border-radius: 8px;
+  padding: 0.45rem 0.85rem;
+  font-weight: 600;
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-decoration: none;
+}
+
+.ats-btn-danger {
+  background: rgba(239, 68, 68, 0.1);
+  color: #DC2626;
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  border-radius: 8px;
+  padding: 0.38rem 0.7rem;
+  font-weight: 600;
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+
+.ats-alert {
+  padding: 0.75rem 1rem;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 500;
+}
+
+.ats-alert-error {
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+  color: #DC2626;
+}
+
+.ats-alert-info {
+  background: rgba(16, 185, 129, 0.1);
+  border: 1px solid rgba(16, 185, 129, 0.3);
+  color: #059669;
+}
+
+.ats-selected-meta {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: 8px;
+  background: var(--bg-body, #F9FAFB);
+  border: 1px solid var(--border-color, #E5E7EB);
+}
+
+.ats-muted-note {
+  font-size: 0.78rem;
+  color: var(--ink-muted, #6B7280);
+}
+
+.ats-char-count {
+  text-align: right;
+  font-size: 0.75rem;
+  color: var(--ink-muted, #6B7280);
+  margin-top: 0.25rem;
+}
+
+.ats-stages-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 0.6rem;
+}
+
+.ats-stage-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  border: 1px solid var(--border-color, #E5E7EB);
+  opacity: 0.55;
+}
+
+.ats-stage-item.current {
+  opacity: 1;
+  border-color: #6366F1;
+  background: rgba(99, 102, 241, 0.08);
+  font-weight: 600;
+}
+
+.ats-stage-item.started {
+  opacity: 0.85;
+}
+
+.ats-stage-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6366F1;
+}
+
+.ats-score-hero {
+  flex-direction: row;
+  align-items: center;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.ats-score-ring-wrap {
+  position: relative;
+  width: 120px;
+  height: 120px;
+  flex-shrink: 0;
+}
+
+.ats-score-svg {
+  width: 120px;
+  height: 120px;
+  transform: rotate(-90deg);
+}
+
+.ats-ring-bg {
+  fill: none;
+  stroke: var(--border-color, #E5E7EB);
+  stroke-width: 10;
+}
+
+.ats-ring-fg {
+  fill: none;
+  stroke-width: 10;
+  stroke-linecap: round;
+  transition: stroke-dasharray 0.5s ease;
+}
+
+.ats-score-center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.ats-score-num {
+  font-size: 1.75rem;
+  font-weight: 800;
+}
+
+.ats-score-denom {
+  font-size: 0.72rem;
+  color: var(--ink-muted, #6B7280);
+}
+
+.ats-score-meta {
+  flex: 1;
+  min-width: 240px;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.ats-badges-row {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.ats-badge {
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.2rem 0.55rem;
+  border-radius: 99px;
+  background: var(--bg-body, #F3F4F6);
+  border: 1px solid var(--border-color, #E5E7EB);
+}
+
+.ats-badge-primary { background: rgba(99, 102, 241, 0.12); color: #4F46E5; border-color: rgba(99, 102, 241, 0.25); }
+.ats-badge-ok { background: rgba(16, 185, 129, 0.12); color: #059669; border-color: rgba(16, 185, 129, 0.25); }
+.ats-badge-warn { background: rgba(245, 158, 11, 0.12); color: #D97706; border-color: rgba(245, 158, 11, 0.25); }
+
+.ats-disclaimer-box {
+  font-size: 0.76rem;
+  color: var(--ink-muted, #6B7280);
+  padding: 0.45rem 0.65rem;
+  border-radius: 6px;
+  background: var(--bg-body, #F9FAFB);
+}
+
+.ats-breakdown-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.85rem;
+}
+
+.ats-cat-card {
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  background: var(--bg-body, #F9FAFB);
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ats-cat-top {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.85rem;
+}
+
+.ats-bar-track {
+  height: 7px;
+  border-radius: 99px;
+  background: var(--border-color, #E5E7EB);
+  overflow: hidden;
+}
+
+.ats-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+}
+
+.ats-cat-exp {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-muted, #6B7280);
+}
+
+.ats-tabs {
+  display: flex;
+  gap: 0.45rem;
+  flex-wrap: wrap;
+}
+
+.ats-tab-btn {
+  padding: 0.5rem 0.9rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  background: var(--surface, #FFFFFF);
+  color: var(--text-color, #111827);
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ats-tab-btn.active {
+  background: #4F46E5;
+  color: #FFFFFF;
+  border-color: #4F46E5;
+}
+
+.ats-tab-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  gap: 1rem;
+}
+
+.ats-full-span {
+  grid-column: 1 / -1;
+}
+
+.ats-actions-grid,
+.ats-extracted-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 0.75rem;
+}
+
+.ats-next-card,
+.ats-skill-chip-card {
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  background: var(--bg-body, #F9FAFB);
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+
+.ats-skill-chip-top,
+.ats-issue-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ats-status-pill {
+  font-size: 0.72rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 99px;
+}
+
+.ats-status-pill.green { background: rgba(16, 185, 129, 0.15); color: #047857; }
+.ats-status-pill.amber { background: rgba(245, 158, 11, 0.15); color: #B45309; }
+.ats-status-pill.red { background: rgba(239, 68, 68, 0.15); color: #B91C1C; }
+.ats-status-pill.gray { background: rgba(107, 114, 128, 0.15); color: #374151; }
+
+.ats-evidence {
+  font-size: 0.75rem;
+  font-style: italic;
+  color: var(--ink-muted, #4B5563);
+}
+
+.ats-issues-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.ats-issue-item {
+  padding: 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  background: var(--bg-body, #F9FAFB);
+}
+
+.ats-bullet-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 0.85rem;
+  padding: 0.85rem;
+  border-radius: 10px;
+  border: 1px solid var(--border-color, #E5E7EB);
+  background: var(--bg-body, #F9FAFB);
+}
+
+.ats-table-wrap {
+  overflow-x: auto;
+}
+
+.ats-history-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.84rem;
+}
+
+.ats-history-table th,
+.ats-history-table td {
+  text-align: left;
+  padding: 0.6rem 0.65rem;
+  border-bottom: 1px solid var(--border-color, #E5E7EB);
+}
+
+.ats-history-actions {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.ats-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.ats-skill-stats {
+  display: flex;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  font-size: 0.88rem;
+}
+
+.ats-parsed-pills {
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  font-size: 0.76rem;
+  color: var(--ink-muted, #6B7280);
+}

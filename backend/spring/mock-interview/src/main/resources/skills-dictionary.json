@@ -1,0 +1,153 @@
+{
+  "version": "1.0",
+  "categories": {
+    "Programming Languages": [
+      { "canonical": "Java", "aliases": ["Core Java", "Java 8", "Java 11", "Java 17", "Java 21", "J2EE", "JDK"] },
+      { "canonical": "JavaScript", "aliases": ["JS", "ECMAScript", "ES6", "ES2015", "Vanilla JS"] },
+      { "canonical": "TypeScript", "aliases": ["TS"] },
+      { "canonical": "Python", "aliases": ["Python 3", "Py"] },
+      { "canonical": "C++", "aliases": ["CPP", "C/C++"] },
+      { "canonical": "C#", "aliases": ["CSharp", "C-Sharp"] },
+      { "canonical": "C", "aliases": ["C Programming", "ANSI C"] },
+      { "canonical": "Go", "aliases": ["Golang"] },
+      { "canonical": "Rust", "aliases": [] },
+      { "canonical": "Kotlin", "aliases": [] },
+      { "canonical": "Swift", "aliases": [] },
+      { "canonical": "PHP", "aliases": [] },
+      { "canonical": "Ruby", "aliases": [] },
+      { "canonical": "Scala", "aliases": [] },
+      { "canonical": "SQL", "aliases": ["Structured Query Language", "T-SQL", "PL/SQL"] }
+    ],
+    "Frontend Development": [
+      { "canonical": "React", "aliases": ["React.js", "ReactJS", "React 18", "React 19"] },
+      { "canonical": "React Native", "aliases": ["React-Native"] },
+      { "canonical": "Next.js", "aliases": ["NextJS", "Next"] },
+      { "canonical": "Angular", "aliases": ["AngularJS", "Angular 2+"] },
+      { "canonical": "Vue.js", "aliases": ["Vue", "VueJS"] },
+      { "canonical": "HTML5", "aliases": ["HTML"] },
+      { "canonical": "CSS3", "aliases": ["CSS", "SCSS", "Sass"] },
+      { "canonical": "Tailwind CSS", "aliases": ["Tailwind", "TailwindCSS"] },
+      { "canonical": "Bootstrap", "aliases": [] },
+      { "canonical": "Redux", "aliases": ["Redux Toolkit", "RTK"] },
+      { "canonical": "Webpack", "aliases": [] },
+      { "canonical": "Vite", "aliases": [] }
+    ],
+    "Backend Development": [
+      { "canonical": "Spring Boot", "aliases": ["SpringBoot", "Spring-Boot"] },
+      { "canonical": "Spring Framework", "aliases": ["Spring", "Spring MVC", "Spring Security", "Spring Data JPA"] },
+      { "canonical": "Node.js", "aliases": ["NodeJS", "Node"] },
+      { "canonical": "Express.js", "aliases": ["Express", "ExpressJS"] },
+      { "canonical": "Django", "aliases": [] },
+      { "canonical": "Flask", "aliases": [] },
+      { "canonical": "FastAPI", "aliases": [] },
+      { "canonical": ".NET", "aliases": ["ASP.NET", "ASP.NET Core", "DotNet"] },
+      { "canonical": "Hibernate", "aliases": ["JPA", "Hibernate ORM"] },
+      { "canonical": "REST API", "aliases": ["RESTful API", "RESTful APIs", "REST APIs", "REST"] },
+      { "canonical": "GraphQL", "aliases": [] },
+      { "canonical": "Microservices", "aliases": ["Microservice Architecture"] },
+      { "canonical": "gRPC", "aliases": [] }
+    ],
+    "Databases": [
+      { "canonical": "MySQL", "aliases": [] },
+      { "canonical": "PostgreSQL", "aliases": ["Postgres", "PSQL"] },
+      { "canonical": "MongoDB", "aliases": ["Mongo"] },
+      { "canonical": "Redis", "aliases": [] },
+      { "canonical": "Oracle DB", "aliases": ["Oracle Database", "Oracle"] },
+      { "canonical": "SQLite", "aliases": [] },
+      { "canonical": "NoSQL", "aliases": ["No-SQL"] },
+      { "canonical": "Elasticsearch", "aliases": ["Elastic Search"] },
+      { "canonical": "DynamoDB", "aliases": ["Amazon DynamoDB"] }
+    ],
+    "Cloud Computing": [
+      { "canonical": "AWS", "aliases": ["Amazon Web Services", "EC2", "S3", "AWS Lambda", "RDS"] },
+      { "canonical": "GCP", "aliases": ["Google Cloud Platform", "Google Cloud"] },
+      { "canonical": "Azure", "aliases": ["Microsoft Azure"] },
+      { "canonical": "Firebase", "aliases": [] },
+      { "canonical": "Vercel", "aliases": [] },
+      { "canonical": "Cloudinary", "aliases": [] }
+    ],
+    "DevOps": [
+      { "canonical": "Docker", "aliases": ["Docker Compose", "Containerization"] },
+      { "canonical": "Kubernetes", "aliases": ["K8s"] },
+      { "canonical": "CI/CD", "aliases": ["Continuous Integration and Continuous Delivery", "Continuous Integration", "Continuous Deployment"] },
+      { "canonical": "GitHub Actions", "aliases": [] },
+      { "canonical": "Jenkins", "aliases": [] },
+      { "canonical": "Terraform", "aliases": [] },
+      { "canonical": "Nginx", "aliases": [] }
+    ],
+    "Operating Systems": [
+      { "canonical": "Linux", "aliases": ["Ubuntu", "CentOS", "Debian", "RedHat"] },
+      { "canonical": "Unix", "aliases": ["Shell Scripting", "Bash"] },
+      { "canonical": "Windows", "aliases": ["Windows Server"] },
+      { "canonical": "Operating Systems", "aliases": ["OS"] }
+    ],
+    "Cybersecurity": [
+      { "canonical": "JWT", "aliases": ["JSON Web Token", "JSON Web Tokens"] },
+      { "canonical": "OAuth2", "aliases": ["OAuth 2.0", "OAuth", "OIDC"] },
+      { "canonical": "OWASP", "aliases": ["OWASP Top 10"] },
+      { "canonical": "SSL/TLS", "aliases": ["HTTPS", "TLS"] }
+    ],
+    "Data Science": [
+      { "canonical": "Pandas", "aliases": [] },
+      { "canonical": "NumPy", "aliases": [] },
+      { "canonical": "Data Analysis", "aliases": ["Data Analytics"] },
+      { "canonical": "Power BI", "aliases": ["PowerBI"] },
+      { "canonical": "Tableau", "aliases": [] }
+    ],
+    "Machine Learning": [
+      { "canonical": "Machine Learning", "aliases": ["ML"] },
+      { "canonical": "Deep Learning", "aliases": ["DL"] },
+      { "canonical": "TensorFlow", "aliases": [] },
+      { "canonical": "PyTorch", "aliases": [] },
+      { "canonical": "Scikit-learn", "aliases": ["sklearn"] },
+      { "canonical": "Natural Language Processing", "aliases": ["NLP"] },
+      { "canonical": "Generative AI", "aliases": ["GenAI", "LLM", "LLMs"] }
+    ],
+    "Testing": [
+      { "canonical": "JUnit", "aliases": ["JUnit 5", "JUnit4"] },
+      { "canonical": "Mockito", "aliases": [] },
+      { "canonical": "Jest", "aliases": [] },
+      { "canonical": "Cypress", "aliases": [] },
+      { "canonical": "Selenium", "aliases": [] },
+      { "canonical": "Postman", "aliases": [] },
+      { "canonical": "Unit Testing", "aliases": ["Integration Testing"] }
+    ],
+    "Networking": [
+      { "canonical": "Computer Networks", "aliases": ["Networking", "TCP/IP", "HTTP", "DNS"] },
+      { "canonical": "WebSockets", "aliases": ["WebSocket"] }
+    ],
+    "Development Tools": [
+      { "canonical": "Git", "aliases": [] },
+      { "canonical": "GitHub", "aliases": [] },
+      { "canonical": "Maven", "aliases": ["Apache Maven"] },
+      { "canonical": "Gradle", "aliases": [] },
+      { "canonical": "Jira", "aliases": [] },
+      { "canonical": "VS Code", "aliases": ["Visual Studio Code"] },
+      { "canonical": "IntelliJ IDEA", "aliases": ["IntelliJ"] }
+    ],
+    "Computer Science Fundamentals": [
+      { "canonical": "Data Structures and Algorithms", "aliases": ["DSA", "Data Structures", "Algorithms"] },
+      { "canonical": "Object-Oriented Programming", "aliases": ["OOP", "OOPs", "Object Oriented Programming"] },
+      { "canonical": "DBMS", "aliases": ["Database Management System", "Database Management Systems"] },
+      { "canonical": "System Design", "aliases": ["High Level Design", "Low Level Design", "HLD", "LLD"] }
+    ],
+    "Business and Professional Skills": [
+      { "canonical": "Agile", "aliases": ["Scrum", "Agile/Scrum", "Kanban"] },
+      { "canonical": "Problem Solving", "aliases": ["Analytical Thinking"] },
+      { "canonical": "Communication", "aliases": ["Written Communication", "Verbal Communication"] },
+      { "canonical": "Teamwork", "aliases": ["Collaboration", "Cross-functional Collaboration"] },
+      { "canonical": "Leadership", "aliases": ["Team Leadership"] }
+    ]
+  },
+  "partialRelationships": [
+    { "a": "Spring Framework", "b": "Spring Boot", "reason": "Spring Boot builds on Spring Framework, though they are distinct." },
+    { "a": "MySQL", "b": "PostgreSQL", "reason": "Both are relational SQL databases with transferable SQL skills." },
+    { "a": "MySQL", "b": "SQL", "reason": "MySQL is a relational SQL database implementation." },
+    { "a": "PostgreSQL", "b": "SQL", "reason": "PostgreSQL is a relational SQL database implementation." },
+    { "a": "MongoDB", "b": "NoSQL", "reason": "MongoDB is a NoSQL document database." },
+    { "a": "React", "b": "Next.js", "reason": "Next.js is a React-based framework." },
+    { "a": "JavaScript", "b": "TypeScript", "reason": "TypeScript is a typed superset of JavaScript." },
+    { "a": "AWS", "b": "GCP", "reason": "Both are major cloud platforms with transferable cloud concepts." },
+    { "a": "AWS", "b": "Azure", "reason": "Both are major cloud platforms with transferable cloud concepts." }
+  ]
+}

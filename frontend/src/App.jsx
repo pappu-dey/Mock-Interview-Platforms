@@ -122,7 +122,7 @@ export default function App() {
   } else if (route === '/performance') {
     page = <Performance />
   } else if (route === '/resume') {
-    page = <Resume />
+    page = <Resume onNavigate={handleNavigate} />
   } else if (route === '/companies') {
     page = <Companies />
   } else if (route === '/settings') {
