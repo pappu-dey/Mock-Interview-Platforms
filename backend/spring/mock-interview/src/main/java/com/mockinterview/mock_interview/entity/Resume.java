@@ -30,6 +30,9 @@ public class Resume {
     @Column(name = "content_type", length = 120)
     private String contentType;
 
+    @Column(name = "storage_public_id", length = 255)
+    private String storagePublicId;
+
     @Column(name = "resume_hash", length = 64)
     private String resumeHash;
 
@@ -95,5 +98,12 @@ public class Resume {
 
     public void setResumeHash(String resumeHash) {
         this.resumeHash = resumeHash;
+    }
+    public String getStoragePublicId() {
+        return storagePublicId;
+    }
+
+    public void setStoragePublicId(String storagePublicId) {
+        this.storagePublicId = storagePublicId;
     }
 }

@@ -1,15 +1,14 @@
 /**
  * components/Tripa/Tripa.jsx
  * ─────────────────────────────────────────────────────────────────────────────
- * "Tripa" — Education AI Chatbot powered by Gemini 1.5 Flash
+ * "Tripa" — Education AI Chatbot powered by Gemini
  *
  * • Only answers education-related questions (enforced via system prompt)
- * • API key is read from import.meta.env.VITE_GEMINI_API_KEY (hidden in .env)
  * • Floating FAB button → click opens full popup chat window
  * • Premium glassmorphism dark UI matching project design system
  */
 
-import React, {
+import {
   useState,
   useEffect,
   useRef,
@@ -19,9 +18,6 @@ import { API_BASE_URL } from '../../config/apiConfig'
 import './Tripa.css'
 
 // ─── Config ────────────────────────────────────────────────────────────────────
-const GEMINI_API_KEY  = import.meta.env.VITE_GEMINI_API_KEY
-const GEMINI_MODEL    = 'gemini-2.5-flash'
-const GEMINI_ENDPOINT = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${GEMINI_API_KEY}`
 
 // ─── System instruction — restricts Tripa to education topics only ─────────────
 const SYSTEM_INSTRUCTION = `You are Tripa, a friendly and knowledgeable AI education assistant for the PrepPilot mock interview platform. Your role is to help students with education-related topics ONLY.
@@ -83,19 +79,18 @@ function MessageText({ text }) {
         // Code fence detection
         if (line.startsWith('```')) return null
         // Bullet points
-        const isBullet = line.match(/^[\-\*]\s/)
-        const clean = line
-          .replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-          .replace(/`([^`]+)`/g, '<code>$1</code>')
-          .replace(/^[\-\*]\s/, '')
+        const bulletPrefix = /^[*-]\s/
+        const isBullet = bulletPrefix.test(line)
+        const parts = line.replace(bulletPrefix, '').split(/(\*\*[^*]+\*\*|`[^`]+`)/)
         return (
-          <p
-            key={i}
-            style={{ margin: isBullet ? '2px 0' : '4px 0', paddingLeft: isBullet ? '12px' : 0, position: 'relative' }}
-            dangerouslySetInnerHTML={{
-              __html: (isBullet ? '• ' : '') + clean || '&nbsp;',
-            }}
-          />
+          <p key={i} style={{ margin: isBullet ? '2px 0' : '4px 0', paddingLeft: isBullet ? '12px' : 0, position: 'relative' }}>
+            {isBullet && '? '}
+            {parts.map((part, index) => {
+              if (part.startsWith('**') && part.endsWith('**')) return <strong key={index}>{part.slice(2, -2)}</strong>
+              if (part.startsWith('`') && part.endsWith('`')) return <code key={index}>{part.slice(1, -1)}</code>
+              return part
+            })}
+          </p>
         )
       })}
     </div>
@@ -113,7 +108,6 @@ export default function Tripa() {
   const [history, setHistory]     = useState([])   // Gemini multi-turn history
 
   const messagesEndRef = useRef(null)
-  const inputRef       = useRef(null)
   const textareaRef    = useRef(null)
 
   // Auto-scroll to latest message
@@ -123,10 +117,9 @@ export default function Tripa() {
 
   // Focus input when popup opens
   useEffect(() => {
-    if (open) {
-      setTimeout(() => textareaRef.current?.focus(), 300)
-      setShowDot(false)
-    }
+    if (!open) return
+    const timer = setTimeout(() => textareaRef.current?.focus(), 300)
+    return () => clearTimeout(timer)
   }, [open])
 
   // Auto-resize textarea
@@ -136,64 +129,20 @@ export default function Tripa() {
     el.style.height = Math.min(el.scrollHeight, 100) + 'px'
   }
 
-  // ── Call Gemini API (via gitignored backend key first, .env fallback) ───────
+  // ── Call Gemini through the backend ───────
   const callGemini = useCallback(async (userText, currentHistory) => {
-    try {
-      const backendRes = await fetch(`${API_BASE_URL}/api/ai/tripa`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          message: userText,
-          history: currentHistory,
-          systemInstruction: SYSTEM_INSTRUCTION,
-        }),
-      })
-      const backendData = await backendRes.json().catch(() => ({}))
-      if (backendRes.ok && backendData.reply) {
-        return backendData.reply
-      }
-      if (!GEMINI_API_KEY || GEMINI_API_KEY.startsWith('<YOUR_')) {
-        throw new Error(backendData.error || `API error ${backendRes.status}`)
-      }
-    } catch (backendErr) {
-      if (!GEMINI_API_KEY || GEMINI_API_KEY.startsWith('<YOUR_')) {
-        throw backendErr
-      }
-    }
-
-    // Fallback to VITE_GEMINI_API_KEY from gitignored .env
-    const contents = [
-      ...currentHistory,
-      { role: 'user', parts: [{ text: userText }] },
-    ]
-
-    const body = {
-      systemInstruction: {
-        role: 'user',
-        parts: [{ text: SYSTEM_INSTRUCTION }],
-      },
-      contents,
-      generationConfig: {
-        temperature:     0.7,
-        topK:            40,
-        topP:            0.95,
-        maxOutputTokens: 1024,
-      },
-    }
-
-    const res = await fetch(GEMINI_ENDPOINT, {
-      method:  'POST',
+    const response = await fetch(`${API_BASE_URL}/api/ai/tripa`, {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify(body),
+      body: JSON.stringify({
+        message: userText,
+        history: currentHistory,
+        systemInstruction: SYSTEM_INSTRUCTION,
+      }),
     })
-
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}))
-      throw new Error(err?.error?.message || `API error ${res.status}`)
-    }
-
-    const data = await res.json()
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text || 'I could not generate a response. Please try again.'
+    const data = await response.json().catch(() => ({}))
+    if (response.ok && data.reply) return data.reply
+    throw new Error(data.error || `API error ${response.status}`)
   }, [])
 
   // ── Send a message ────────────────────────────────────────────────────────────
@@ -416,7 +365,7 @@ export default function Tripa() {
         <button
           className={`tripa-fab__btn ${open ? 'open' : ''}`}
           id="tripa-fab-btn"
-          onClick={() => setOpen(o => !o)}
+          onClick={() => { setOpen(o => !o); setShowDot(false) }}
           title={open ? 'Close Tripa' : 'Open Tripa — Education AI'}
           aria-label="Tripa Education Chatbot"
         >

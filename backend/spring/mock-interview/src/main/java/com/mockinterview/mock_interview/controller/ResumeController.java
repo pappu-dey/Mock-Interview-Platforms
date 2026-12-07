@@ -58,6 +58,16 @@ public class ResumeController {
         return ResponseEntity.ok(resumeService.getResumesByUserId(userId));
     }
 
+    @GetMapping("/{resumeId}/content")
+    public ResponseEntity<byte[]> getResumeContent(
+            @AuthenticationPrincipal UserDetails userDetails, @PathVariable Integer resumeId) {
+        var resume = resumeService.getOwnedResume(resumeId, resolveUserId(userDetails));
+        return ResponseEntity.ok()
+                .header("Cache-Control", "private, no-store")
+                .contentType(org.springframework.http.MediaType.APPLICATION_OCTET_STREAM)
+                .body(resumeService.downloadResumeBytes(resume));
+    }
+
     @DeleteMapping
     public ResponseEntity<Void> deleteResume(@AuthenticationPrincipal UserDetails userDetails) {
         Integer userId = resolveUserId(userDetails);
@@ -147,6 +157,18 @@ public class ResumeController {
                         "message", ex.getMessage(),
                         "code", ex.getErrorCode()
                 ));
+    }
+
+    @ExceptionHandler(org.springframework.dao.DataAccessException.class)
+    public ResponseEntity<Map<String, Object>> handleStorageFailure() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .body(Map.of("message", "Resume storage is temporarily unavailable.", "code", "STORAGE_UNAVAILABLE"));
+    }
+
+    @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
+    public ResponseEntity<Map<String, Object>> handleOversizedUpload() {
+        return ResponseEntity.status(HttpStatus.PAYLOAD_TOO_LARGE)
+                .body(Map.of("message", "The resume exceeds the configured file size limit.", "code", "FILE_TOO_LARGE"));
     }
 
     private Integer resolveUserId(UserDetails userDetails) {

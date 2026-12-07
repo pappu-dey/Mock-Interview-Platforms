@@ -29,6 +29,7 @@ class ResumeAnalysisServiceTest {
     @Mock
     private ResumeAnalysisRepository analysisRepository;
 
+    @Mock private ResumeAnalysisQuota quota;
     private ResumeAnalysisService analysisService;
 
     @BeforeEach
@@ -44,7 +45,7 @@ class ResumeAnalysisServiceTest {
 
         analysisService = new ResumeAnalysisService(
                 resumeService, parserService, formattingService, extractionService,
-                jdService, matchingService, geminiAnalysisService, scoringService, analysisRepository);
+                jdService, matchingService, geminiAnalysisService, scoringService, analysisRepository, quota);
     }
 
     @Test
@@ -55,7 +56,6 @@ class ResumeAnalysisServiceTest {
                 .thenThrow(new RuntimeException("Gemini API timeout"));
         when(analysisRepository.findFirstByUserIdAndCacheKeyAndStatusInOrderByCreatedAtDesc(anyInt(), anyString(), anyList()))
                 .thenReturn(Optional.empty());
-        when(analysisRepository.countByUserIdAndCreatedAtAfter(anyInt(), any())).thenReturn(0L);
         when(analysisRepository.save(any(ResumeAnalysis.class))).thenAnswer(inv -> {
             ResumeAnalysis ra = inv.getArgument(0);
             if (ra.getId() == null) ra.setId(42L);
@@ -135,5 +135,86 @@ class ResumeAnalysisServiceTest {
         GeminiAnalysisDto validated = realGemini.parseAndValidate(fakeJson, "Built Java app using MySQL.");
         assertEquals(1, validated.getSkillMatches().size());
         assertEquals("Java", validated.getSkillMatches().get(0).getRequiredSkill());
+    }
+
+    @Test
+    void rejectsRewriteWithoutExplicitConsent() {
+        BulletRewriteRequestDto request = new BulletRewriteRequestDto();
+        request.setOriginalBullet("Built a REST API with Java.");
+        ResumeValidationException error = assertThrows(ResumeValidationException.class,
+                () -> analysisService.rewriteBullet(1, request));
+        assertEquals(HttpStatus.BAD_REQUEST, error.getStatus());
+        verifyNoInteractions(geminiAnalysisService);
+    }
+
+    @Test
+    void authorizesResumeBeforeDownloadingOrAnalyzing() {
+        ResumeAnalysisRequestDto request = new ResumeAnalysisRequestDto();
+        request.setResumeId(10);
+        when(resumeService.getOwnedResume(10, 2)).thenThrow(
+                new ResumeValidationException("Access denied", HttpStatus.FORBIDDEN, "UNAUTHORIZED_RESUME_ACCESS"));
+        ResumeValidationException error = assertThrows(ResumeValidationException.class,
+                () -> analysisService.analyze(2, request));
+        assertEquals(HttpStatus.FORBIDDEN, error.getStatus());
+        verify(resumeService, never()).downloadResumeBytes(any());
+        verifyNoInteractions(geminiAnalysisService, analysisRepository);
+    }
+
+    @Test
+    void suppressesScoreDifferenceAcrossScoringVersions() {
+        storedAnalysis(1L, "1.0");
+        storedAnalysis(2L, "2.0");
+        AnalysisComparisonResponseDto result = analysisService.compareAnalyses(1L, 2L, 1);
+        assertFalse(result.isDirectlyComparable());
+        assertNull(result.getScoreDifference());
+        assertTrue(result.getCategoryDeltas().isEmpty());
+    }
+
+    private void storedAnalysis(long id, String version) {
+        ResumeAnalysis entity = new ResumeAnalysis();
+        entity.setId(id);
+        entity.setScoringVersion(version);
+        entity.setAnalysisMode("GENERAL");
+        entity.setCandidateLevel("FRESHER");
+        entity.setStatus("COMPLETED");
+        entity.setAnalysisResult(new tools.jackson.databind.ObjectMapper().writeValueAsString(
+                ResumeAnalysisResponseDto.builder().atsScore(80.0).build()));
+        when(analysisRepository.findByIdAndUserId(id, 1)).thenReturn(Optional.of(entity));
+    }
+
+    @Test
+    void rejectsEmptyGeminiResponseAndDropsUngroundedDrafts() {
+        GeminiAnalysisService gemini = new GeminiAnalysisService();
+        assertThrows(IllegalArgumentException.class, () -> gemini.parseAndValidate("{}", "Built a Java app."));
+        GeminiAnalysisDto report = gemini.parseAndValidate("""
+                {"summary":"A resume with a project.",
+                 "rewrittenBullets":[{"originalText":"Built a Java app","improvedText":"Built a Java app with Kubernetes"}],
+                 "educationAnalysis":{"status":"MEETS_REQUIREMENT","evidence":["Bachelor of Science"]},
+                 "skillMatches":[{"requiredSkill":"Java","resumeSkill":"Java","evidence":"Built a JavaScript app"}]}
+                """, "Built a Java app. Built a JavaScript app.");
+        assertTrue(report.getRewrittenBullets().isEmpty());
+        assertTrue(report.getSkillMatches().isEmpty());
+        assertNull(report.getEducationAnalysis());
+    }
+
+    @Test
+    void returnsOriginalWhenLiveRewriteWouldAddUnverifiedFacts() {
+        GeminiAnalysisService gemini = new GeminiAnalysisService() {
+            @Override public boolean isConfigured() {
+                return true;
+            }
+
+            @Override protected String callGeminiWithRetry(String prompt, Object schema) {
+                return """
+                        {"improvedText":"Built a Java API and increased revenue by 50%.",
+                         "needsMetrics":false,"reason":"Added an impact metric."}
+                        """;
+            }
+        };
+        BulletRewriteRequestDto request = new BulletRewriteRequestDto();
+        request.setOriginalBullet("Built a Java API.");
+        var result = gemini.rewriteBullet(request);
+        assertEquals(request.getOriginalBullet(), result.getImprovedText());
+        assertFalse(result.isAiGenerated());
     }
 }

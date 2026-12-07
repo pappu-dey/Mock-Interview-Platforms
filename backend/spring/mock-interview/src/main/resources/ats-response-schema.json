@@ -1,0 +1,381 @@
+{
+  "type": "object",
+  "properties": {
+    "candidateLevel": {
+      "type": "string",
+      "enum": [
+        "STUDENT",
+        "FRESHER",
+        "ENTRY_LEVEL",
+        "EXPERIENCED"
+      ]
+    },
+    "targetRole": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "extractedSkills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "jobRequirements": {
+      "type": "object",
+      "properties": {
+        "requiredSkills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "preferredSkills": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "educationRequirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "experienceRequirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "responsibilities": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "otherEligibilityRequirements": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Quote explicit mandatory certifications or other eligibility qualifications verbatim."
+        }
+      }
+    },
+    "skillMatches": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "requiredSkill": {
+            "type": "string"
+          },
+          "resumeSkill": {
+            "type": "string"
+          },
+          "matchType": {
+            "type": "string",
+            "enum": [
+              "EXACT",
+              "ALIAS",
+              "PARTIAL",
+              "SEMANTIC"
+            ]
+          },
+          "evidence": {
+            "type": "string"
+          },
+          "section": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "missingSkills": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "importance": {
+            "type": "string",
+            "enum": [
+              "REQUIRED",
+              "PREFERRED"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recommendation": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "projectAnalysis": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "projectName": {
+            "type": "string"
+          },
+          "relevance": {
+            "type": "string",
+            "enum": [
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "strengths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "improvements": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "experienceAnalysis": {
+      "type": "object",
+      "properties": {
+        "relevance": {
+          "type": "string",
+          "enum": [
+            "HIGH",
+            "MEDIUM",
+            "LOW",
+            "UNKNOWN",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "educationAnalysis": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "MEETS_REQUIREMENT",
+            "DOES_NOT_MEET",
+            "UNKNOWN",
+            "NOT_APPLICABLE"
+          ]
+        },
+        "evidence": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "eligibilityConcerns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "contentEvaluation": {
+      "type": "object",
+      "properties": {
+        "clarity": {
+          "type": "string",
+          "enum": [
+            "EXCELLENT",
+            "GOOD",
+            "MODERATE",
+            "WEAK"
+          ]
+        },
+        "specificity": {
+          "type": "string",
+          "enum": [
+            "EXCELLENT",
+            "GOOD",
+            "MODERATE",
+            "WEAK"
+          ]
+        },
+        "actionOrientation": {
+          "type": "string",
+          "enum": [
+            "EXCELLENT",
+            "GOOD",
+            "MODERATE",
+            "WEAK"
+          ]
+        },
+        "achievementEvidence": {
+          "type": "string",
+          "enum": [
+            "EXCELLENT",
+            "GOOD",
+            "MODERATE",
+            "WEAK"
+          ]
+        }
+      }
+    },
+    "grammarIssues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "originalText": {
+            "type": "string"
+          },
+          "correctedText": {
+            "type": "string"
+          },
+          "explanation": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "strengths": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "weaknesses": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "recommendations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "priority": {
+            "type": "string",
+            "enum": [
+              "CRITICAL",
+              "HIGH",
+              "MEDIUM",
+              "LOW"
+            ]
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "CONTENT",
+              "SKILLS",
+              "FORMATTING",
+              "GRAMMAR",
+              "ELIGIBILITY"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "affectedScoreCategory": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "rewrittenBullets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "section": {
+            "type": "string"
+          },
+          "originalText": {
+            "type": "string"
+          },
+          "improvedText": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "needsMetrics": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "recommendedLearningTopics": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "uncertainties": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  },
+  "required": [
+    "summary"
+  ]
+}

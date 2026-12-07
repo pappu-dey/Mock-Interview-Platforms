@@ -60,6 +60,10 @@ public class SecurityConfig {
                         // Everything else (including /api/practice/**, /api/dashboard/**, /api/performance/**) requires a valid JWT
                         .anyRequest().authenticated())
 
+                .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
+                        new org.springframework.security.web.authentication.HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED),
+                        request -> request.getRequestURI().startsWith(request.getContextPath() + "/api/resume")))
+
                 // Stateless session — no HttpSession, no cookies
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
 

@@ -1,5 +1,7 @@
 package com.mockinterview.mock_interview.service.ats;
 
+import com.github.benmanes.caffeine.cache.Cache;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.mockinterview.mock_interview.dto.ats.*;
 import com.mockinterview.mock_interview.entity.Resume;
 import com.mockinterview.mock_interview.entity.ResumeAnalysis;
@@ -14,7 +16,6 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
 
 import java.math.BigDecimal;
-import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -33,6 +34,9 @@ public class ResumeAnalysisService {
     private final GeminiAnalysisService geminiAnalysisService;
     private final ATSScoringService scoringService;
     private final ResumeAnalysisRepository analysisRepository;
+    private final ResumeAnalysisQuota quota;
+    private final Cache<String, ParsedResumeDto> retryParses = Caffeine.newBuilder()
+            .maximumSize(32).expireAfterWrite(java.time.Duration.ofMinutes(5)).build();
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Value("${resume.analysis.cache-enabled:true}")
@@ -41,11 +45,11 @@ public class ResumeAnalysisService {
     @Value("${resume.analysis.daily-limit:10}")
     private int dailyLimit = 10;
 
-    @Value("${resume.analysis.scoring-version:1.0}")
-    private String scoringVersion = "1.0";
+    @Value("${resume.analysis.scoring-version:2.0}")
+    private String scoringVersion = "2.0";
 
-    @Value("${resume.analysis.prompt-version:1.0}")
-    private String promptVersion = "1.0";
+    @Value("${resume.analysis.prompt-version:2.0}")
+    private String promptVersion = "2.0";
 
     @Value("${resume.analysis.skill-dictionary-version:1.0}")
     private String skillDictionaryVersion = "1.0";
@@ -59,7 +63,7 @@ public class ResumeAnalysisService {
             SkillMatchingService skillMatchingService,
             GeminiAnalysisService geminiAnalysisService,
             ATSScoringService scoringService,
-            ResumeAnalysisRepository analysisRepository) {
+            ResumeAnalysisRepository analysisRepository, ResumeAnalysisQuota quota) {
         this.resumeService = resumeService;
         this.parserService = parserService;
         this.formattingService = formattingService;
@@ -69,10 +73,16 @@ public class ResumeAnalysisService {
         this.geminiAnalysisService = geminiAnalysisService;
         this.scoringService = scoringService;
         this.analysisRepository = analysisRepository;
+        this.quota = quota;
     }
 
     @Transactional
     public ResumeAnalysisResponseDto analyze(Integer userId, ResumeAnalysisRequestDto request) {
+        quota.lockAnalysis(userId);
+        return analyzeRequest(userId, request);
+    }
+
+    private ResumeAnalysisResponseDto analyzeRequest(Integer userId, ResumeAnalysisRequestDto request) {
         AnalysisMode mode = request.getAnalysisMode() != null ? request.getAnalysisMode() : AnalysisMode.GENERAL;
         CandidateLevel level = request.getCandidateLevel() != null ? request.getCandidateLevel() : CandidateLevel.FRESHER;
 
@@ -85,27 +95,32 @@ public class ResumeAnalysisService {
             );
         }
 
+        validateLength(request.getResumeText(), 40000);
+        validateLength(request.getJobDescription(), 12000);
+        validateLength(request.getResumeName(), 255);
+        validateLength(request.getTargetRole(), 255);
+        validateLength(request.getCompanyName(), 255);
+        if (mode == AnalysisMode.JOB_SPECIFIC && (request.getTargetRole() == null || request.getTargetRole().isBlank())) {
+            throw new ResumeValidationException("Enter the target job role.", HttpStatus.BAD_REQUEST, "TARGET_ROLE_REQUIRED");
+        }
+
         List<String> stages = new ArrayList<>();
         stages.add("Validating resume");
 
-        ParsedResumeDto parsed;
+        byte[] bytes = null;
         String resumeName;
         Integer resumeId = request.getResumeId();
         String resumeHash;
 
         if (resumeId != null) {
             Resume resume = resumeService.getOwnedResume(resumeId, userId);
-            byte[] bytes = resumeService.downloadResumeBytes(resume);
+            bytes = resumeService.downloadResumeBytes(resume);
             resumeName = resume.getFileName() != null ? resume.getFileName() : "Uploaded Resume #" + resumeId;
-            stages.add("Extracting resume content");
-            parsed = parserService.parseBytes(bytes, resumeName);
-            resumeHash = resume.getResumeHash() != null ? resume.getResumeHash() : ResumeParserService.sha256Bytes(bytes);
+            resumeHash = ResumeParserService.sha256Bytes(bytes);
         } else if (request.getResumeText() != null && !request.getResumeText().isBlank()) {
             resumeName = request.getResumeName() != null && !request.getResumeName().isBlank()
                     ? request.getResumeName() : "Pasted Resume";
-            stages.add("Extracting resume content");
-            parsed = parserService.parseRawText(request.getResumeText(), resumeName);
-            resumeHash = ResumeParserService.sha256(parsed.getRawText());
+            resumeHash = ResumeParserService.sha256(request.getResumeText());
         } else {
             throw new ResumeValidationException(
                     "Please select an uploaded resume or provide resume text.",
@@ -116,17 +131,18 @@ public class ResumeAnalysisService {
 
         String normalizedTargetRole = request.getTargetRole() != null ? request.getTargetRole().trim() : "";
         String normalizedJd = request.getJobDescription() != null
-                ? request.getJobDescription().trim().replaceAll("\\s+", " ")
+                ? normalizeJobDescription(request.getJobDescription())
                 : "";
         boolean aiConsent = Boolean.TRUE.equals(request.getAiConsent());
         String modelVer = geminiAnalysisService.getModelVersion();
 
-        String cacheKey = buildCacheKey(resumeHash, normalizedJd, normalizedTargetRole, mode, level, aiConsent, modelVer);
+        String cacheKey = buildCacheKey(resumeHash, normalizedJd, normalizedTargetRole, mode, level, aiConsent, modelVer, resumeId, resumeName, request.getCompanyName());
 
         if (cacheEnabled && !Boolean.TRUE.equals(request.getForceRefresh())) {
             Optional<ResumeAnalysis> cached = analysisRepository
                     .findFirstByUserIdAndCacheKeyAndStatusInOrderByCreatedAtDesc(
-                            userId, cacheKey, List.of(AnalysisStatus.COMPLETED.name(), AnalysisStatus.PARTIAL.name()));
+                            userId, cacheKey, aiConsent ? List.of(AnalysisStatus.COMPLETED.name())
+                                    : List.of(AnalysisStatus.COMPLETED.name(), AnalysisStatus.PARTIAL.name()));
             if (cached.isPresent()) {
                 try {
                     ResumeAnalysisResponseDto dto = objectMapper.readValue(
@@ -138,13 +154,14 @@ public class ResumeAnalysisService {
             }
         }
 
-        long todayCount = analysisRepository.countByUserIdAndCreatedAtAfter(userId, LocalDate.now().atStartOfDay());
-        if (todayCount >= dailyLimit) {
-            throw new ResumeValidationException(
-                    "Daily analysis limit (" + dailyLimit + ") reached. Please try again tomorrow or view your saved history.",
-                    HttpStatus.TOO_MANY_REQUESTS,
-                    "DAILY_LIMIT_EXCEEDED"
-            );
+        quota.consumeAnalysis(userId, dailyLimit);
+
+        stages.add("Extracting resume content");
+        String retryKey = userId + ":" + cacheKey;
+        ParsedResumeDto parsed = aiConsent ? retryParses.getIfPresent(retryKey) : null;
+        if (parsed == null) {
+            parsed = bytes != null ? parserService.parseBytes(bytes, resumeName)
+                    : parserService.parseRawText(request.getResumeText(), resumeName);
         }
 
         stages.add("Analyzing skills and formatting");
@@ -165,7 +182,7 @@ public class ResumeAnalysisService {
                     aiUsed = true;
                 } catch (Exception e) {
                     finalStatus = AnalysisStatus.PARTIAL;
-                    extraUncertainties.add("AI semantic analysis could not be completed (" + e.getMessage() + "). Showing deterministic rule-based evaluation.");
+                    extraUncertainties.add("AI analysis is temporarily unavailable. This report contains the local rule-based estimate.");
                 }
             } else {
                 finalStatus = AnalysisStatus.PARTIAL;
@@ -188,12 +205,18 @@ public class ResumeAnalysisService {
         stages.add("Calculating ATS score");
         ATSScoringService.ScoringResult scoringResult = mode == AnalysisMode.JOB_SPECIFIC
                 ? scoringService.scoreJobSpecific(parsed, level, formattingIssues, skillAnalysis, jobReqs, aiResult)
-                : scoringService.scoreGeneral(parsed, formattingIssues, skillAnalysis, aiResult);
+                : scoringService.scoreGeneral(parsed, level, formattingIssues, skillAnalysis, aiResult);
 
+        if (mode == AnalysisMode.JOB_SPECIFIC && scoringResult.breakdown().stream()
+                .anyMatch(category -> !category.isEvaluated()
+                        && category.getExplanation().startsWith("The job states"))) {
+            finalStatus = AnalysisStatus.PARTIAL;
+            extraUncertainties.add("Education requirements could not be evaluated from the available evidence.");
+        }
         stages.add("Preparing report");
 
         List<ResumeAnalysisResponseDto.EligibilityCheckItem> eligibilityChecks =
-                buildEligibilityChecks(mode, level, parsed, jobReqs, skillAnalysis, aiResult);
+                buildEligibilityChecks(mode, parsed, jobReqs, skillAnalysis, aiResult);
 
         List<ResumeAnalysisResponseDto.RecommendationItem> recommendations =
                 buildRecommendations(formattingIssues, skillAnalysis, aiResult);
@@ -291,6 +314,11 @@ public class ResumeAnalysisService {
             throw new RuntimeException("Failed to serialize analysis result", e);
         }
 
+        if (aiConsent && finalStatus == AnalysisStatus.PARTIAL && !aiUsed) {
+            retryParses.put(retryKey, parsed);
+        } else {
+            retryParses.invalidate(retryKey);
+        }
         return responseDto;
     }
 
@@ -329,6 +357,7 @@ public class ResumeAnalysisService {
                 .orElseThrow(() -> new ResumeValidationException(
                         "Analysis report not found.", HttpStatus.NOT_FOUND, "ANALYSIS_NOT_FOUND"));
         analysisRepository.delete(entity);
+        retryParses.invalidate(userId + ":" + entity.getCacheKey());
     }
 
     public AnalysisComparisonResponseDto compareAnalyses(Long previousId, Long currentId, Integer userId) {
@@ -343,14 +372,22 @@ public class ResumeAnalysisService {
         boolean sameMode = Objects.equals(prevEntity.getAnalysisMode(), currEntity.getAnalysisMode());
         boolean sameVersion = Objects.equals(prevEntity.getScoringVersion(), currEntity.getScoringVersion());
         boolean sameJd = Objects.equals(
-                prevEntity.getJobDescription() == null ? "" : prevEntity.getJobDescription().trim(),
-                currEntity.getJobDescription() == null ? "" : currEntity.getJobDescription().trim()
+                normalizeJobDescription(prevEntity.getJobDescription()),
+                normalizeJobDescription(currEntity.getJobDescription())
         );
-        boolean comparable = sameMode && sameVersion && (prevEntity.getAnalysisMode().equals("GENERAL") || sameJd);
+        boolean comparable = sameMode && sameVersion
+                && Objects.equals(prevEntity.getCandidateLevel(), currEntity.getCandidateLevel())
+                && Objects.equals(prevEntity.getModelVersion(), currEntity.getModelVersion())
+                && Objects.equals(prevEntity.getPromptVersion(), currEntity.getPromptVersion())
+                && Objects.equals(prevEntity.getStatus(), currEntity.getStatus())
+                && AnalysisStatus.COMPLETED.name().equals(prevEntity.getStatus())
+                && prev.getAtsScore() != null && curr.getAtsScore() != null
+                && ("GENERAL".equals(prevEntity.getAnalysisMode())
+                    || (sameJd && Objects.equals(prevEntity.getTargetRole(), currEntity.getTargetRole())));
 
         String note = comparable
-                ? "These analyses use the same mode, scoring version, and criteria, so the score difference reflects resume changes."
-                : "Caution: These analyses differ in mode, job description, or scoring version. Score differences may reflect changed criteria rather than resume changes alone.";
+                ? "These reports use comparable scoring criteria."
+                : "These reports use different scoring criteria or have incomplete scores. A direct score difference is unavailable.";
 
         Map<String, ScoreCategoryDto> prevCats = new LinkedHashMap<>();
         if (prev.getScoreBreakdown() != null) {
@@ -361,10 +398,12 @@ public class ResumeAnalysisService {
         List<String> improved = new ArrayList<>();
         List<String> attention = new ArrayList<>();
 
-        if (curr.getScoreBreakdown() != null) {
+        if (comparable && curr.getScoreBreakdown() != null) {
             for (ScoreCategoryDto currCat : curr.getScoreBreakdown()) {
                 ScoreCategoryDto prevCat = prevCats.get(currCat.getCategory());
-                double pScore = prevCat != null ? prevCat.getEarnedScore() : 0.0;
+                if (prevCat == null || !prevCat.isEvaluated() || !currCat.isEvaluated()
+                        || prevCat.getMaxScore() != currCat.getMaxScore()) continue;
+                double pScore = prevCat.getEarnedScore();
                 double delta = Math.round((currCat.getEarnedScore() - pScore) * 10.0) / 10.0;
                 deltas.add(AnalysisComparisonResponseDto.CategoryDelta.builder()
                         .category(currCat.getCategory())
@@ -418,9 +457,9 @@ public class ResumeAnalysisService {
                 .comparabilityNote(note)
                 .previous(toHistoryItem(prevEntity))
                 .current(toHistoryItem(currEntity))
-                .previousScore(prevScore)
-                .currentScore(currScore)
-                .scoreDifference(Math.round((currScore - prevScore) * 10.0) / 10.0)
+                .previousScore(prev.getAtsScore())
+                .currentScore(curr.getAtsScore())
+                .scoreDifference(comparable ? Math.round((currScore - prevScore) * 10.0) / 10.0 : null)
                 .categoryDeltas(deltas)
                 .improvedCategories(improved)
                 .attentionCategories(attention)
@@ -438,19 +477,44 @@ public class ResumeAnalysisService {
             analysisRepository.findByIdAndUserId(request.getAnalysisId(), userId)
                     .orElseThrow(() -> new ResumeValidationException("Analysis not found.", HttpStatus.NOT_FOUND, "ANALYSIS_NOT_FOUND"));
         }
-        return geminiAnalysisService.rewriteBullet(request);
+        if (!Boolean.TRUE.equals(request.getAiConsent())) {
+            throw new ResumeValidationException("Consent is required to send the bullet to Gemini.", HttpStatus.BAD_REQUEST, "AI_CONSENT_REQUIRED");
+        }
+        validateLength(request.getOriginalBullet(), 600);
+        validateLength(request.getSection(), 80);
+        validateLength(request.getTargetRole(), 255);
+        quota.consumeRewrite(userId, dailyLimit);
+        try {
+            return geminiAnalysisService.rewriteBullet(request);
+        } catch (RuntimeException ex) {
+            throw new ResumeValidationException("The rewrite service is temporarily unavailable.", HttpStatus.BAD_GATEWAY, "AI_REWRITE_UNAVAILABLE");
+        }
     }
 
     private String buildCacheKey(
             String resumeHash, String jd, String role,
-            AnalysisMode mode, CandidateLevel level, boolean aiConsent, String modelVer) {
-        String raw = String.join("|",
+            AnalysisMode mode, CandidateLevel level, boolean aiConsent, String modelVer,
+            Integer resumeId, String resumeName, String companyName) {
+        String raw = objectMapper.writeValueAsString(List.of(
+                "2", String.valueOf(resumeId), resumeName, Objects.toString(companyName, ""),
                 resumeHash, jd, role.toLowerCase(Locale.ROOT),
                 mode.name(), level.name(),
                 scoringVersion, promptVersion,
                 aiConsent ? modelVer : "rule-only",
-                skillDictionaryVersion, String.valueOf(aiConsent));
+                skillDictionaryVersion, scoringService.scoringConfiguration(), String.valueOf(aiConsent)));
         return ResumeParserService.sha256(raw);
+    }
+
+    private String normalizeJobDescription(String description) {
+        return description == null ? "" : description.strip().replace("\r\n", "\n")
+                .replace('\r', '\n').replaceAll("[ \t]+", " ");
+    }
+
+    private void validateLength(String value, int limit) {
+        if (value != null && value.length() > limit) {
+            throw new ResumeValidationException("A request field exceeds its character limit of " + limit + ".",
+                    HttpStatus.BAD_REQUEST, "INPUT_TOO_LONG");
+        }
     }
 
     private AnalysisHistoryItemDto toHistoryItem(ResumeAnalysis e) {
@@ -473,7 +537,7 @@ public class ResumeAnalysisService {
     }
 
     private List<ResumeAnalysisResponseDto.EligibilityCheckItem> buildEligibilityChecks(
-            AnalysisMode mode, CandidateLevel level, ParsedResumeDto parsed,
+            AnalysisMode mode, ParsedResumeDto parsed,
             GeminiAnalysisDto.JobRequirements jobReqs, SkillAnalysisDto skills, GeminiAnalysisDto ai) {
 
         if (mode != AnalysisMode.JOB_SPECIFIC) return List.of();
@@ -490,7 +554,8 @@ public class ResumeAnalysisService {
                     .category("EDUCATION")
                     .status(rs)
                     .label(labelFor(rs))
-                    .details(ai != null && ai.getEducationAnalysis() != null && !ai.getEducationAnalysis().getObservations().isEmpty()
+                    .details(ai != null && ai.getEducationAnalysis() != null && ai.getEducationAnalysis().getObservations() != null
+                            && !ai.getEducationAnalysis().getObservations().isEmpty()
                             ? String.join(" ", ai.getEducationAnalysis().getObservations())
                             : "Compare your degree/stream with the stated qualification.")
                     .build());
@@ -506,9 +571,7 @@ public class ResumeAnalysisService {
 
         // Experience
         if (jobReqs.getExperienceRequirements() != null && !jobReqs.getExperienceRequirements().isEmpty()) {
-            boolean hasExp = parsed.getSections().containsKey("EXPERIENCE");
-            RequirementStatus rs = hasExp ? RequirementStatus.UNKNOWN : RequirementStatus.DOES_NOT_MEET;
-            if (level == CandidateLevel.EXPERIENCED && hasExp) rs = RequirementStatus.MATCHED;
+            RequirementStatus rs = RequirementStatus.UNKNOWN;
             list.add(ResumeAnalysisResponseDto.EligibilityCheckItem.builder()
                     .requirement(String.join("; ", jobReqs.getExperienceRequirements()))
                     .category("EXPERIENCE")
@@ -518,25 +581,34 @@ public class ResumeAnalysisService {
                     .build());
         }
 
-        // Mandatory skills
-        if (!skills.getMissingRequiredSkills().isEmpty()) {
+        for (String qualification : jobReqs.getOtherEligibilityRequirements()) {
             list.add(ResumeAnalysisResponseDto.EligibilityCheckItem.builder()
-                    .requirement("Required technical skills (" + skills.getMatchedRequiredSkills().size() + "/"
-                            + (skills.getMatchedRequiredSkills().size() + skills.getMissingRequiredSkills().size()) + " matched)")
-                    .category("MANDATORY_SKILL")
-                    .status(RequirementStatus.PARTIALLY_MATCHED)
-                    .label("Partially matched")
-                    .details("Missing from resume text: " + skills.getMissingRequiredSkills().stream()
-                            .map(SkillAnalysisDto.MissingSkillItem::getSkill).limit(5).reduce((a, b) -> a + ", " + b).orElse(""))
+                    .requirement(qualification)
+                    .category("QUALIFICATION")
+                    .status(RequirementStatus.UNKNOWN)
+                    .label(labelFor(RequirementStatus.UNKNOWN))
+                    .details("Check the stated qualification against your application materials.")
                     .build());
-        } else if (!skills.getMatchedRequiredSkills().isEmpty()) {
+        }
+
+        for (SkillAnalysisDto.MatchedSkillItem skill : skills.getMatchedRequiredSkills()) {
             list.add(ResumeAnalysisResponseDto.EligibilityCheckItem.builder()
-                    .requirement("All extracted required technical skills")
-                    .category("MANDATORY_SKILL")
-                    .status(RequirementStatus.MATCHED)
-                    .label("Meets requirement")
-                    .details("All extracted required skills were found in your resume.")
-                    .build());
+                    .requirement(skill.getRequiredSkill()).category("MANDATORY_SKILL")
+                    .status(RequirementStatus.MATCHED).label(labelFor(RequirementStatus.MATCHED))
+                    .details(skill.getEvidence()).build());
+        }
+        for (SkillAnalysisDto.MatchedSkillItem skill : skills.getPartiallyMatchedSkills()) {
+            if (!"REQUIRED".equals(skill.getImportance())) continue;
+            list.add(ResumeAnalysisResponseDto.EligibilityCheckItem.builder()
+                    .requirement(skill.getRequiredSkill()).category("MANDATORY_SKILL")
+                    .status(RequirementStatus.PARTIALLY_MATCHED).label(labelFor(RequirementStatus.PARTIALLY_MATCHED))
+                    .details(skill.getEvidence()).build());
+        }
+        for (SkillAnalysisDto.MissingSkillItem skill : skills.getMissingRequiredSkills()) {
+            list.add(ResumeAnalysisResponseDto.EligibilityCheckItem.builder()
+                    .requirement(skill.getSkill()).category("MANDATORY_SKILL")
+                    .status(RequirementStatus.NOT_FOUND).label("Not found in resume")
+                    .details(skill.getReason()).build());
         }
 
         return list;

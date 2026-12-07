@@ -69,6 +69,30 @@ async function listResumes() {
   return handleResponse(res, 'Failed to fetch resumes')
 }
 
+async function openResume(resume) {
+  const isPdf = resume.contentType === 'application/pdf'
+  const preview = isPdf ? window.open('', '_blank') : null
+  if (preview) preview.opener = null
+  try {
+    const res = await fetch(`${BASE_URL}/${resume.resumeId}/content`, { headers: getAuthHeaders(false) })
+    if (!res.ok) await handleResponse(res, 'Could not open resume')
+    const file = new Blob([await res.arrayBuffer()], { type: isPdf ? 'application/pdf' : 'application/octet-stream' })
+    const url = URL.createObjectURL(file)
+    if (preview) {
+      preview.location.replace(url)
+    } else {
+      const link = document.createElement('a')
+      link.href = url
+      link.download = resume.fileName || 'resume'
+      link.click()
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60000)
+  } catch (error) {
+    preview?.close()
+    throw error
+  }
+}
+
 async function deleteResume() {
   const res = await fetch(BASE_URL, {
     method: 'DELETE',
@@ -143,6 +167,7 @@ const resumeService = {
   uploadResume,
   getResume,
   listResumes,
+  openResume,
   deleteResume,
   deleteResumeById,
   analyzeResume,

@@ -23,6 +23,46 @@ public class ATSScoringService {
     @Value("${resume.analysis.partial-match-weight:0.5}")
     private double partialMatchWeight = 0.5;
 
+    @Value("${resume.analysis.weights.general-parseability:25}")
+    private double generalParseabilityWeight = 25;
+
+    @Value("${resume.analysis.weights.sections:20}")
+    private double sectionsWeight = 20;
+
+    @Value("${resume.analysis.weights.general-content:20}")
+    private double generalContentWeight = 20;
+
+    @Value("${resume.analysis.weights.skills:15}")
+    private double skillsWeight = 15;
+
+    @Value("${resume.analysis.weights.grammar:10}")
+    private double grammarWeight = 10;
+
+    @Value("${resume.analysis.weights.contact:10}")
+    private double contactWeight = 10;
+
+    @Value("${resume.analysis.weights.required-skills:35}")
+    private double requiredSkillsWeight = 35;
+
+    @Value("${resume.analysis.weights.preferred-skills:10}")
+    private double preferredSkillsWeight = 10;
+
+    @Value("${resume.analysis.weights.relevance:20}")
+    private double relevanceWeight = 20;
+
+    @Value("${resume.analysis.weights.education:10}")
+    private double educationWeight = 10;
+
+    @Value("${resume.analysis.weights.job-parseability:15}")
+    private double jobParseabilityWeight = 15;
+
+    @Value("${resume.analysis.weights.job-content:10}")
+    private double jobContentWeight = 10;
+
+    String scoringConfiguration() {
+        return List.of(partialMatchWeight, generalParseabilityWeight, sectionsWeight, generalContentWeight, skillsWeight, grammarWeight, contactWeight, requiredSkillsWeight, preferredSkillsWeight, relevanceWeight, educationWeight, jobParseabilityWeight, jobContentWeight).toString();
+    }
+
     public record ScoringResult(
             double totalScore,
             String classification,
@@ -36,15 +76,21 @@ public class ATSScoringService {
             SkillAnalysisDto skillAnalysis,
             GeminiAnalysisDto ai) {
 
+        return scoreGeneral(parsed, CandidateLevel.FRESHER, formattingIssues, skillAnalysis, ai);
+    }
+
+    public ScoringResult scoreGeneral(
+            ParsedResumeDto parsed, CandidateLevel level, List<FormattingIssueDto> formattingIssues,
+            SkillAnalysisDto skillAnalysis, GeminiAnalysisDto ai) {
         List<ScoreCategoryDto> categories = new ArrayList<>();
         boolean incomplete = false;
 
-        ScoreCategoryDto parseability = scoreParseability(parsed, formattingIssues, 25.0);
-        ScoreCategoryDto sections = scoreSectionCompleteness(parsed, 20.0);
-        ScoreCategoryDto content = scoreContentQuality(parsed, ai, 20.0);
-        ScoreCategoryDto skills = scoreSkillsPresentation(parsed, skillAnalysis, 15.0);
-        ScoreCategoryDto grammar = scoreGrammarReadability(parsed, ai, 10.0);
-        ScoreCategoryDto contact = scoreContactInfo(parsed, 10.0);
+        ScoreCategoryDto parseability = scoreParseability(parsed, formattingIssues, generalParseabilityWeight);
+        ScoreCategoryDto sections = scoreSectionCompleteness(parsed, level, sectionsWeight);
+        ScoreCategoryDto content = scoreContentQuality(parsed, ai, generalContentWeight);
+        ScoreCategoryDto skills = scoreSkillsPresentation(parsed, skillAnalysis, skillsWeight);
+        ScoreCategoryDto grammar = scoreGrammarReadability(parsed, ai, grammarWeight);
+        ScoreCategoryDto contact = scoreContactInfo(parsed, contactWeight);
 
         categories.addAll(List.of(parseability, sections, content, skills, grammar, contact));
         for (ScoreCategoryDto c : categories) {
@@ -78,16 +124,16 @@ public class ATSScoringService {
             reqCat = ScoreCategoryDto.builder()
                     .category("Required Skills Matching")
                     .earnedScore(0)
-                    .maxScore(35)
+                    .maxScore(requiredSkillsWeight)
                     .evaluated(false)
                     .explanation("No explicit required technical skills were extracted from the job description; weight normalized across applicable categories.")
                     .build();
         } else {
-            double earned = clamp(((reqMatched + partialMatchWeight * reqPartial) / reqTotal) * 35.0, 0, 35.0);
+            double earned = clamp(((reqMatched + partialMatchWeight * reqPartial) / reqTotal) * requiredSkillsWeight, 0, requiredSkillsWeight);
             reqCat = ScoreCategoryDto.builder()
                     .category("Required Skills Matching")
                     .earnedScore(round1(earned))
-                    .maxScore(35)
+                    .maxScore(requiredSkillsWeight)
                     .evaluated(true)
                     .explanation(String.format("Matched %d required skill(s) and %d partial match(es) out of %d unique required skills.", reqMatched, reqPartial, reqTotal))
                     .evidence(skillAnalysis.getMatchedRequiredSkills().stream().map(SkillAnalysisDto.MatchedSkillItem::getRequiredSkill).limit(8).toList())
@@ -108,16 +154,16 @@ public class ATSScoringService {
             prefCat = ScoreCategoryDto.builder()
                     .category("Preferred Skills Matching")
                     .earnedScore(0)
-                    .maxScore(10)
+                    .maxScore(preferredSkillsWeight)
                     .evaluated(false)
                     .explanation("Job description lists no separate preferred skills; weight normalized across applicable categories.")
                     .build();
         } else {
-            double earned = clamp(((prefMatched + partialMatchWeight * prefPartial) / prefTotal) * 10.0, 0, 10.0);
+            double earned = clamp(((prefMatched + partialMatchWeight * prefPartial) / prefTotal) * preferredSkillsWeight, 0, preferredSkillsWeight);
             prefCat = ScoreCategoryDto.builder()
                     .category("Preferred Skills Matching")
                     .earnedScore(round1(earned))
-                    .maxScore(10)
+                    .maxScore(preferredSkillsWeight)
                     .evaluated(true)
                     .explanation(String.format("Matched %d preferred skill(s) and %d partial match(es) out of %d preferred skills.", prefMatched, prefPartial, prefTotal))
                     .build();
@@ -125,16 +171,16 @@ public class ATSScoringService {
         categories.add(prefCat);
 
         // 3. Project and experience relevance (20)
-        categories.add(scoreProjectAndExperienceRelevance(parsed, level, ai, 20.0));
+        categories.add(scoreProjectAndExperienceRelevance(parsed, level, ai, relevanceWeight));
 
         // 4. Education and qualification matching (10)
-        categories.add(scoreEducationMatching(parsed, jobRequirements, ai, 10.0));
+        categories.add(scoreEducationMatching(jobRequirements, ai, educationWeight));
 
         // 5. ATS parseability (15)
-        categories.add(scoreParseability(parsed, formattingIssues, 15.0));
+        categories.add(scoreParseability(parsed, formattingIssues, jobParseabilityWeight));
 
         // 6. Content quality (10)
-        categories.add(scoreContentQuality(parsed, ai, 10.0));
+        categories.add(scoreContentQuality(parsed, ai, jobContentWeight));
 
         for (ScoreCategoryDto c : categories) {
             if (!c.isEvaluated()) incomplete = true;
@@ -173,28 +219,22 @@ public class ATSScoringService {
                 .build();
     }
 
-    private ScoreCategoryDto scoreSectionCompleteness(ParsedResumeDto parsed, double maxScore) {
+    private ScoreCategoryDto scoreSectionCompleteness(ParsedResumeDto parsed, CandidateLevel level, double maxScore) {
         List<String> detected = parsed.getDetectedSectionNames() != null ? parsed.getDetectedSectionNames() : List.of();
         Set<String> set = new HashSet<>(detected);
         double score = 0;
         List<String> missing = new ArrayList<>();
 
-        // Core sections fair to both freshers and experienced
-        if (set.contains("EDUCATION")) score += 5.5; else missing.add("Education");
-        if (set.contains("SKILLS")) score += 5.5; else missing.add("Skills");
+        if (set.contains("EDUCATION")) score += 5; else missing.add("Education");
+        if (set.contains("SKILLS")) score += 5; else missing.add("Skills");
 
-        boolean hasProjects = set.contains("PROJECTS");
-        boolean hasExp = set.contains("EXPERIENCE") || set.contains("INTERNSHIPS");
-        if (hasProjects && hasExp) {
-            score += 7.0;
-        } else if (hasProjects || hasExp) {
-            score += 5.5; // Fair to freshers without work experience
+        if (level == CandidateLevel.EXPERIENCED) {
+            if (set.contains("EXPERIENCE")) score += 8; else missing.add("Work Experience");
+            if (set.contains("SUMMARY")) score += 2; else missing.add("Professional Summary");
+        } else if (set.contains("PROJECTS") || set.contains("INTERNSHIPS") || set.contains("EXPERIENCE")) {
+            score += 10;
         } else {
-            missing.add("Projects or Experience");
-        }
-
-        if (set.contains("SUMMARY") || set.contains("CERTIFICATIONS") || set.contains("ACHIEVEMENTS")) {
-            score += 2.0;
+            missing.add("Projects, Internships, or Experience");
         }
 
         double earned = clamp((score / 20.0) * maxScore, 0, maxScore);
@@ -357,11 +397,10 @@ public class ATSScoringService {
                 .build();
     }
 
-    private ScoreCategoryDto scoreEducationMatching(ParsedResumeDto parsed, GeminiAnalysisDto.JobRequirements reqs, GeminiAnalysisDto ai, double maxScore) {
+    private ScoreCategoryDto scoreEducationMatching(GeminiAnalysisDto.JobRequirements reqs, GeminiAnalysisDto ai, double maxScore) {
         boolean hasEduReq = reqs != null && reqs.getEducationRequirements() != null && !reqs.getEducationRequirements().isEmpty();
-        boolean hasEduSection = parsed.getSections() != null && parsed.getSections().containsKey("EDUCATION");
 
-        if (!hasEduReq && (ai == null || ai.getEducationAnalysis() == null || "NOT_APPLICABLE".equalsIgnoreCase(ai.getEducationAnalysis().getStatus()))) {
+        if (!hasEduReq) {
             return ScoreCategoryDto.builder()
                     .category("Education & Qualification Matching")
                     .earnedScore(0)
@@ -371,13 +410,17 @@ public class ATSScoringService {
                     .build();
         }
 
-        double ratio = hasEduSection ? 0.75 : 0.30;
-        if (ai != null && ai.getEducationAnalysis() != null) {
-            String st = ai.getEducationAnalysis().getStatus();
-            if ("MEETS_REQUIREMENT".equalsIgnoreCase(st)) ratio = 1.0;
-            else if ("DOES_NOT_MEET".equalsIgnoreCase(st)) ratio = 0.25;
+        String status = ai != null && ai.getEducationAnalysis() != null ? ai.getEducationAnalysis().getStatus() : "";
+        if (!"MEETS_REQUIREMENT".equalsIgnoreCase(status) && !"DOES_NOT_MEET".equalsIgnoreCase(status)) {
+            return ScoreCategoryDto.builder()
+                    .category("Education & Qualification Matching")
+                    .maxScore(maxScore)
+                    .evaluated(false)
+                    .explanation("The job states an education requirement. Available evidence is insufficient to score it.")
+                    .build();
         }
 
+        double ratio = "MEETS_REQUIREMENT".equalsIgnoreCase(status) ? 1.0 : 0.0;
         double earned = clamp(ratio * maxScore, 0, maxScore);
         return ScoreCategoryDto.builder()
                 .category("Education & Qualification Matching")

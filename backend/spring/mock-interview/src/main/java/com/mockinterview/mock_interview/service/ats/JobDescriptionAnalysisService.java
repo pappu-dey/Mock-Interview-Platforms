@@ -55,7 +55,7 @@ public class JobDescriptionAnalysisService {
             if (aiRequirements.getRequiredSkills() != null) {
                 for (String s : aiRequirements.getRequiredSkills()) {
                     String norm = normalizationService.normalizeSkill(s);
-                    if (!norm.isBlank() && !preferredSet.contains(norm)) {
+                    if (isStated(jobDescription, s) && !norm.isBlank() && !preferredSet.contains(norm)) {
                         requiredSet.add(norm);
                     }
                 }
@@ -63,31 +63,39 @@ public class JobDescriptionAnalysisService {
             if (aiRequirements.getPreferredSkills() != null) {
                 for (String s : aiRequirements.getPreferredSkills()) {
                     String norm = normalizationService.normalizeSkill(s);
-                    if (!norm.isBlank() && !requiredSet.contains(norm)) {
+                    if (isStated(jobDescription, s) && !norm.isBlank() && !requiredSet.contains(norm)) {
                         preferredSet.add(norm);
                     }
                 }
             }
             if (aiRequirements.getEducationRequirements() != null) {
-                reqs.getEducationRequirements().addAll(aiRequirements.getEducationRequirements());
+                aiRequirements.getEducationRequirements().stream()
+                        .filter(value -> isStated(jobDescription, value)).distinct().forEach(reqs.getEducationRequirements()::add);
             }
             if (aiRequirements.getExperienceRequirements() != null) {
-                reqs.getExperienceRequirements().addAll(aiRequirements.getExperienceRequirements());
+                aiRequirements.getExperienceRequirements().stream()
+                        .filter(value -> isStated(jobDescription, value)).distinct().forEach(reqs.getExperienceRequirements()::add);
+            }
+            if (aiRequirements.getOtherEligibilityRequirements() != null) {
+                aiRequirements.getOtherEligibilityRequirements().stream()
+                        .filter(value -> isStated(jobDescription, value)).distinct()
+                        .forEach(reqs.getOtherEligibilityRequirements()::add);
             }
             if (aiRequirements.getResponsibilities() != null) {
-                reqs.getResponsibilities().addAll(aiRequirements.getResponsibilities());
+                aiRequirements.getResponsibilities().stream()
+                        .filter(value -> isStated(jobDescription, value)).distinct().forEach(reqs.getResponsibilities()::add);
             }
         }
 
         if (reqs.getEducationRequirements().isEmpty()) {
-            Matcher eduMatcher = EDUCATION_REQ_PATTERN.matcher(jobDescription);
+            Matcher eduMatcher = EDUCATION_REQ_PATTERN.matcher(requiredText);
             while (eduMatcher.find() && reqs.getEducationRequirements().size() < 3) {
                 reqs.getEducationRequirements().add(eduMatcher.group(1).trim());
             }
         }
 
         if (reqs.getExperienceRequirements().isEmpty()) {
-            Matcher expMatcher = EXPERIENCE_REQ_PATTERN.matcher(jobDescription);
+            Matcher expMatcher = EXPERIENCE_REQ_PATTERN.matcher(requiredText);
             while (expMatcher.find() && reqs.getExperienceRequirements().size() < 3) {
                 reqs.getExperienceRequirements().add(expMatcher.group(1).trim());
             }
@@ -96,5 +104,10 @@ public class JobDescriptionAnalysisService {
         reqs.setRequiredSkills(new ArrayList<>(requiredSet));
         reqs.setPreferredSkills(new ArrayList<>(preferredSet));
         return reqs;
+    }
+    private boolean isStated(String jobDescription, String requirement) {
+        return requirement != null && !requirement.isBlank()
+                && normalizationService.containsSkill(jobDescription.replaceAll("\\s+", " "),
+                        requirement.strip().replaceAll("\\s+", " "));
     }
 }

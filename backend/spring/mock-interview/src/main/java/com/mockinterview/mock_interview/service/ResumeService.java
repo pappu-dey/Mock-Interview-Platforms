@@ -13,6 +13,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -56,9 +57,7 @@ public class ResumeService {
             throw new ResumeValidationException("Invalid file name.", HttpStatus.BAD_REQUEST, "INVALID_FILE");
         }
 
-        byte[] bytes = file.getBytes();
-        long maxBytes = (long) maxFileSizeMb * 1024L * 1024L;
-        if (bytes.length > maxBytes) {
+        if (file.getSize() > maxBytes()) {
             throw new ResumeValidationException(
                     "File size exceeds the maximum limit of " + maxFileSizeMb + " MB.",
                     HttpStatus.BAD_REQUEST,
@@ -75,6 +74,7 @@ public class ResumeService {
             );
         }
 
+        byte[] bytes = file.getBytes();
         // Validate actual content and parseability before storing
         var parsed = resumeParserService.parseBytes(bytes, fileName);
         String fileHash = ResumeParserService.sha256Bytes(bytes);
@@ -82,14 +82,17 @@ public class ResumeService {
         Map uploadResult = cloudinary.uploader().upload(
                 bytes,
                 ObjectUtils.asMap(
-                        "resource_type", "auto",
-                        "folder", "resumes"));
+                        "resource_type", "raw",
+                        "type", "authenticated",
+                        "folder", "resumes",
+                        "public_id", java.util.UUID.randomUUID() + (lowerName.endsWith(".pdf") ? ".pdf" : ".docx")));
 
         String resumeUrl = uploadResult.get("secure_url").toString();
 
         Resume resume = new Resume();
         resume.setUserId(userId);
         resume.setResumeUrl(resumeUrl);
+        resume.setStoragePublicId(uploadResult.get("public_id").toString());
         resume.setUploadDate(LocalDate.now());
         resume.setFileName(fileName);
         resume.setFileSize((long) bytes.length);
@@ -127,22 +130,39 @@ public class ResumeService {
     public byte[] downloadResumeBytes(Resume resume) {
         try {
             HttpRequest req = HttpRequest.newBuilder()
-                    .uri(URI.create(resume.getResumeUrl()))
+                    .uri(URI.create(resume.getStoragePublicId() == null ? resume.getResumeUrl()
+                            : authenticatedResumeUrl(resume)))
                     .GET()
                     .timeout(Duration.ofSeconds(20))
                     .build();
-            HttpResponse<byte[]> resp = httpClient.send(req, HttpResponse.BodyHandlers.ofByteArray());
-            if (resp.statusCode() != 200 || resp.body() == null || resp.body().length == 0) {
-                throw new ResumeValidationException(
-                        "Unable to retrieve stored resume file.", HttpStatus.BAD_GATEWAY, "RESUME_DOWNLOAD_FAILED");
+            HttpResponse<InputStream> response = httpClient.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            try (InputStream input = response.body()) {
+                if (response.statusCode() != 200) {
+                    throw new ResumeValidationException("Unable to retrieve stored resume file.",
+                            HttpStatus.BAD_GATEWAY, "RESUME_DOWNLOAD_FAILED");
+                }
+                byte[] bytes = input.readNBytes(Math.toIntExact(maxBytes() + 1));
+                if (bytes.length > maxBytes()) {
+                    throw new ResumeValidationException("The stored resume exceeds the configured file size limit.",
+                            HttpStatus.PAYLOAD_TOO_LARGE, "FILE_TOO_LARGE");
+                }
+                return bytes;
             }
-            return resp.body();
         } catch (ResumeValidationException e) {
             throw e;
         } catch (Exception e) {
             throw new ResumeValidationException(
                     "Failed to retrieve stored resume file.", HttpStatus.BAD_GATEWAY, "RESUME_DOWNLOAD_FAILED");
         }
+    }
+
+    private String authenticatedResumeUrl(Resume resume) {
+        String storedPath = URI.create(resume.getResumeUrl()).getPath();
+        boolean imagePdf = storedPath.contains("/image/authenticated/") && storedPath.endsWith(".pdf");
+        var url = cloudinary.url().secure(true).resourceType(imagePdf ? "image" : "raw")
+                .type("authenticated").signed(true);
+        if (imagePdf) url.format("pdf");
+        return url.generate(resume.getStoragePublicId());
     }
 
     @Transactional
@@ -156,11 +176,15 @@ public class ResumeService {
         resumeRepository.delete(resume);
     }
 
+    private long maxBytes() {
+        return (long) maxFileSizeMb * 1024L * 1024L;
+    }
+
     private ResumeDto mapToDto(Resume resume) {
         return new ResumeDto(
                 resume.getResumeId(),
                 resume.getUserId(),
-                resume.getResumeUrl(),
+                null,
                 resume.getUploadDate(),
                 resume.getFileName(),
                 resume.getFileSize(),

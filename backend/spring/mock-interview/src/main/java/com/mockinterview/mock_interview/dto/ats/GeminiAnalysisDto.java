@@ -44,6 +44,7 @@ public class GeminiAnalysisDto {
         private List<String> preferredSkills = new ArrayList<>();
         private List<String> educationRequirements = new ArrayList<>();
         private List<String> experienceRequirements = new ArrayList<>();
+        private List<String> otherEligibilityRequirements = new ArrayList<>();
         private List<String> responsibilities = new ArrayList<>();
     }
 

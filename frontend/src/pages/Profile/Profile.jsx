@@ -22,7 +22,7 @@
  *   onLogout    function — propagate logout up to App
  */
 
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import Button from '../../components/Button'
 import profileService from '../../services/profileService'
 import resumeService from '../../services/resumeService'
@@ -41,13 +41,6 @@ function getInitials(name = '', email = '') {
 const URL_RE = /^https?:\/\/[^\s]+\.[^\s]+$/i
 const PHONE_RE = /^[+()\d][\d\s()+-]{6,18}$/
 
-function getViewableResumeUrl(url) {
-  if (!url) return '#'
-  if (url.includes('/raw/upload/') || url.toLowerCase().includes('.pdf') || url.toLowerCase().includes('.doc')) {
-    return `https://docs.google.com/viewer?url=${encodeURIComponent(url)}`
-  }
-  return url
-}
 
 function validateField(field, value) {
   if (!value) return ''
@@ -233,7 +226,6 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
   // ── Fetch profile, resume, & real DB stats on mount ───────────────────────
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
 
     Promise.allSettled([
       profileService.getProfile(),
@@ -625,7 +617,7 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
           <div className={`profile-card resume-card${resumeJustSaved ? ' resume-card--pulse' : ''}`}>
             <div className="card-header">
               <h2>Resume</h2>
-              {resumeData?.resumeUrl && (
+              {resumeData?.resumeId && (
                 <Button
                   variant="secondary"
                   size="sm"
@@ -639,7 +631,7 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
             </div>
 
             <div className="resume-card-body">
-              {resumeData?.resumeUrl ? (
+              {resumeData?.resumeId ? (
                 <div className="resume-saved">
                   <div className="resume-saved__icon-wrap">
                     <span className="resume-saved__icon" aria-hidden="true">📄</span>
@@ -652,14 +644,10 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
                     </span>
                   </div>
                   <div className="resume-saved__actions">
-                    <a
-                      href={getViewableResumeUrl(resumeData.resumeUrl)}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="resume-pill-link"
-                    >
-                      View ↗
-                    </a>
+                    <button type="button" className="resume-pill-link"
+                      onClick={() => resumeService.openResume(resumeData).catch((error) => showToast(error.message, 'error'))}>
+                      Open File
+                    </button>
                     <button type="button" onClick={handleDeleteResume} className="btn-link-danger">
                       Delete
                     </button>

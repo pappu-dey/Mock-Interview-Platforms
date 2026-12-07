@@ -118,4 +118,35 @@ class ATSScoringAndMatchingTest {
         var issues = formattingService.analyzeFormatting(parsed, CandidateLevel.FRESHER);
         assertTrue(issues.stream().anyMatch(i -> "MISSING_CONTACT_INFO".equals(i.getIssueId())));
     }
+
+    @Test
+    void benchmarkRanksEvidenceAgainstTheSameJavaBackendRole() {
+        String role = "Required: Java, Spring Boot and SQL. Preferred: Docker.";
+        String template = """
+                Morgan Example
+                morgan@example.test | +1 202 555 0147
+                EDUCATION
+                Bachelor of Science
+                SKILLS
+                %s
+                PROJECTS
+                %s
+                """;
+        double full = benchmarkScore(template.formatted("Java, Spring Boot, SQL, Docker",
+                "Built a ticketing service in Java and Spring Boot, wrote SQL queries and shipped it using Docker."), role);
+        double partial = benchmarkScore(template.formatted("Java, SQL",
+                "Built a ticketing service in Java and wrote SQL queries for its repository."), role);
+        double unrelated = benchmarkScore(template.formatted("JavaScript, React, HTML",
+                "Built a ticketing interface using JavaScript and React and added keyboard navigation."), role);
+        assertTrue(full > partial && partial > unrelated,
+                () -> "Expected full > partial > unrelated, got " + full + ", " + partial + ", " + unrelated);
+    }
+
+    private double benchmarkScore(String text, String role) {
+        var candidate = parserService.parseRawText(text, "benchmark.txt");
+        var requirements = jdService.extractRequirements(role, null);
+        var matches = matchingService.matchSkills(candidate, extractionService.extractSkills(candidate), requirements, List.of());
+        return scoringService.scoreJobSpecific(candidate, CandidateLevel.FRESHER,
+                formattingService.analyzeFormatting(candidate, CandidateLevel.FRESHER), matches, requirements, null).totalScore();
+    }
 }

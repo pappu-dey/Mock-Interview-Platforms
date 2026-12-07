@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import resumeService from '../../services/resumeService'
 import './Resume.css'
 
@@ -44,11 +44,10 @@ export default function Resume({ onNavigate }) {
   const [targetRole, setTargetRole] = useState('Software Developer')
   const [companyName, setCompanyName] = useState('')
   const [jobDescription, setJobDescription] = useState('')
-  const [aiConsent, setAiConsent] = useState(true)
+  const [aiConsent, setAiConsent] = useState(false)
 
   // Execution state
   const [analyzing, setAnalyzing] = useState(false)
-  const [activeStageIndex, setActiveStageIndex] = useState(0)
   const [errorMsg, setErrorMsg] = useState('')
   const [infoMsg, setInfoMsg] = useState('')
 
@@ -61,6 +60,7 @@ export default function Resume({ onNavigate }) {
   const [customBullet, setCustomBullet] = useState('')
   const [customSection, setCustomSection] = useState('PROJECTS')
   const [rewriting, setRewriting] = useState(false)
+  const [rewriteConsent, setRewriteConsent] = useState(false)
   const [customRewrite, setCustomRewrite] = useState(null)
 
   // History & Comparison
@@ -75,37 +75,21 @@ export default function Resume({ onNavigate }) {
   const fileInputRef = useRef(null)
   const isAuthed = Boolean(localStorage.getItem('jwt_token'))
 
-  const STAGES = [
-    'Validating resume',
-    'Extracting resume content',
-    'Analyzing skills and formatting',
-    aiConsent ? 'Running AI analysis' : 'Running local rule-based checks',
-    'Calculating ATS score',
-    'Preparing report',
-  ]
-
-  useEffect(() => {
-    if (!isAuthed) return
-    loadResumes()
-    loadHistory(0)
-  }, [isAuthed])
-
-  const loadResumes = async () => {
+  const loadResumes = useCallback(async () => {
     try {
       const list = await resumeService.listResumes()
       const items = Array.isArray(list) ? list : []
       setResumes(items)
-      if (items.length > 0 && !selectedResumeId) {
-        setSelectedResumeId(String(items[0].resumeId))
-      } else if (items.length === 0) {
-        setInputMode('paste')
+      if (items.length > 0) {
+        setSelectedResumeId((selected) => selected || String(items[0].resumeId))
+
       }
     } catch {
       // Handled gracefully
     }
-  }
+  }, [])
 
-  const loadHistory = async (page = 0) => {
+  const loadHistory = useCallback(async (page = 0) => {
     setLoadingHistory(true)
     try {
       const data = await resumeService.getAnalysisHistory(page, 8)
@@ -117,7 +101,16 @@ export default function Resume({ onNavigate }) {
     } finally {
       setLoadingHistory(false)
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    if (!isAuthed) return
+    const timer = setTimeout(() => {
+      loadResumes()
+      loadHistory(0)
+    }, 0)
+    return () => clearTimeout(timer)
+  }, [isAuthed, loadResumes, loadHistory])
 
   const handleUploadFile = async (file) => {
     if (!file) return
@@ -172,18 +165,16 @@ export default function Resume({ onNavigate }) {
       setErrorMsg('Please paste at least 40 characters of resume content.')
       return
     }
+    if (analysisMode === 'JOB_SPECIFIC' && !targetRole.trim()) {
+      setErrorMsg('Please enter the target job role.')
+      return
+    }
     if (analysisMode === 'JOB_SPECIFIC' && !jobDescription.trim()) {
       setErrorMsg('Please provide the complete job description for Job Description Analysis.')
       return
     }
 
     setAnalyzing(true)
-    setActiveStageIndex(0)
-
-    // Advance UI indicator only as an active-step indicator (not claiming completion)
-    const stageTimer = setInterval(() => {
-      setActiveStageIndex((prev) => (prev < STAGES.length - 1 ? prev + 1 : prev))
-    }, 1100)
 
     try {
       const payload = {
@@ -206,7 +197,6 @@ export default function Resume({ onNavigate }) {
     } catch (err) {
       setErrorMsg(err.message || 'ATS analysis failed. Please try again.')
     } finally {
-      clearInterval(stageTimer)
       setAnalyzing(false)
     }
   }
@@ -259,7 +249,7 @@ export default function Resume({ onNavigate }) {
   }
 
   const handleRewriteCustomBullet = async () => {
-    if (!customBullet.trim()) return
+    if (!customBullet.trim() || !rewriteConsent) return
     setRewriting(true)
     setErrorMsg('')
     try {
@@ -267,6 +257,7 @@ export default function Resume({ onNavigate }) {
         analysisId: report?.id || null,
         section: customSection,
         originalBullet: customBullet,
+        aiConsent: rewriteConsent,
         targetRole: report?.targetRole || targetRole,
       })
       setCustomRewrite(res)
@@ -343,7 +334,7 @@ export default function Resume({ onNavigate }) {
           {/* Section A: Resume Selection */}
           <div className="ats-card">
             <div className="ats-card-header">
-              <h2>1. Select or Upload Resume</h2>
+              <h2>Select or Upload Resume</h2>
               <div className="ats-pill-switch">
                 <button
                   type="button"
@@ -409,16 +400,10 @@ export default function Resume({ onNavigate }) {
                             Uploaded: {formatDate(selectedResume.uploadDate)} · Size: {formatBytes(selectedResume.fileSize)}
                           </div>
                         </div>
-                        {selectedResume.resumeUrl && (
-                          <a
-                            href={selectedResume.resumeUrl}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="ats-btn-secondary"
-                          >
-                            Preview File ↗
-                          </a>
-                        )}
+                        <button type="button" className="ats-btn-secondary"
+                          onClick={() => resumeService.openResume(selectedResume).catch((error) => setErrorMsg(error.message))}>
+                          Open File
+                        </button>
                       </div>
                     )}
                   </>
@@ -434,6 +419,7 @@ export default function Resume({ onNavigate }) {
                   className="ats-textarea"
                   rows={8}
                   value={resumeText}
+                  maxLength={40000}
                   onChange={(e) => setResumeText(e.target.value)}
                   placeholder="Paste your plain resume text here (minimum 40 characters)..."
                 />
@@ -445,7 +431,7 @@ export default function Resume({ onNavigate }) {
           {/* Section B: Analysis Configuration */}
           <div className="ats-card">
             <div className="ats-card-header">
-              <h2>2. Analysis Configuration</h2>
+              <h2>Analysis Configuration</h2>
             </div>
 
             <div className="ats-mode-cards">
@@ -511,10 +497,11 @@ export default function Resume({ onNavigate }) {
                     className="ats-textarea"
                     rows={5}
                     value={jobDescription}
+                    maxLength={12000}
                     onChange={(e) => setJobDescription(e.target.value)}
                     placeholder="Paste the full job description including required skills, preferred skills, and qualifications..."
                   />
-                  <div className="ats-char-count">{jobDescription.length} characters</div>
+                  <div className="ats-char-count">{jobDescription.length} / 12,000 characters</div>
                 </div>
               </>
             )}
@@ -539,14 +526,14 @@ export default function Resume({ onNavigate }) {
               >
                 {analyzing ? 'Analyzing Resume…' : 'Analyze Resume'}
               </button>
-              {report && (
+              {report?.status === 'PARTIAL' && aiConsent && (
                 <button
                   type="button"
                   className="ats-btn-secondary"
                   disabled={analyzing}
                   onClick={() => handleAnalyze(true)}
                 >
-                  Re-run Fresh Analysis
+                  Retry AI Analysis
                 </button>
               )}
             </div>
@@ -555,19 +542,9 @@ export default function Resume({ onNavigate }) {
 
         {/* Section C: Honest Analysis Progress */}
         {analyzing && (
-          <section className="ats-card ats-progress-card">
-            <h3>Processing Resume Analysis</h3>
-            <div className="ats-stages-list">
-              {STAGES.map((stage, idx) => (
-                <div
-                  key={stage}
-                  className={`ats-stage-item ${idx === activeStageIndex ? 'current' : idx < activeStageIndex ? 'started' : ''}`}
-                >
-                  <span className="ats-stage-dot" />
-                  <span>{stage}</span>
-                </div>
-              ))}
-            </div>
+          <section className="ats-card ats-progress-card" role="status">
+            <h3>Analyzing resume</h3>
+            <p>The report will appear when the server finishes the analysis.</p>
           </section>
         )}
 
@@ -600,7 +577,7 @@ export default function Resume({ onNavigate }) {
                   <span className="ats-badge ats-badge-primary">{report.scoreClassification}</span>
                   <span className="ats-badge">{report.analysisMode === 'JOB_SPECIFIC' ? 'Job Description Match' : 'General ATS'}</span>
                   <span className={`ats-badge ${report.status === 'PARTIAL' ? 'ats-badge-warn' : 'ats-badge-ok'}`}>
-                    {report.status === 'PARTIAL' ? 'Partial (Rule-Based Fallback)' : report.aiUsed ? 'Complete (Rule + AI)' : 'Complete (Rule-Based)'}
+                    {report.status === 'PARTIAL' ? 'Partial estimate' : report.aiUsed ? 'Complete (Rule + AI)' : 'Complete (Rule-Based)'}
                   </span>
                   {report.cached && <span className="ats-badge">Cached Result</span>}
                 </div>
@@ -871,13 +848,17 @@ export default function Resume({ onNavigate }) {
 
                 <div className="ats-rewrite-tool">
                   <h4>Rewrite a Custom Bullet Point</h4>
+                  <label className="ats-consent-box">
+                    <input type="checkbox" checked={rewriteConsent} onChange={(e) => setRewriteConsent(e.target.checked)} />
+                    I agree to send this bullet to Google Gemini for rewriting.
+                  </label>
                   <div className="ats-form-row">
                     <select className="ats-input" value={customSection} onChange={(e) => setCustomSection(e.target.value)}>
                       <option value="PROJECTS">Projects</option>
                       <option value="EXPERIENCE">Work Experience</option>
                       <option value="INTERNSHIPS">Internships</option>
                     </select>
-                    <button type="button" className="ats-btn-primary" disabled={rewriting || !customBullet.trim()} onClick={handleRewriteCustomBullet}>
+                    <button type="button" className="ats-btn-primary" disabled={rewriting || !customBullet.trim() || !rewriteConsent} onClick={handleRewriteCustomBullet}>
                       {rewriting ? 'Rewriting…' : 'Rewrite Bullet'}
                     </button>
                   </div>
@@ -885,6 +866,7 @@ export default function Resume({ onNavigate }) {
                     className="ats-textarea"
                     rows={3}
                     value={customBullet}
+                    maxLength={600}
                     onChange={(e) => setCustomBullet(e.target.value)}
                     placeholder="Paste a resume bullet point to improve..."
                   />
@@ -1106,9 +1088,9 @@ function AnalysisHistoryPanel({
             {comparison.comparabilityNote}
           </div>
           <div className="ats-skill-stats">
-            <span>Previous Score: <strong>{comparison.previousScore}</strong></span>
-            <span>Current Score: <strong>{comparison.currentScore}</strong></span>
-            <span>Difference: <strong>{comparison.scoreDifference >= 0 ? `+${comparison.scoreDifference}` : comparison.scoreDifference}</strong></span>
+            <span>Previous Score: <strong>{comparison.previousScore ?? 'Unavailable'}</strong></span>
+            <span>Current Score: <strong>{comparison.currentScore ?? 'Unavailable'}</strong></span>
+            {comparison.directlyComparable && <span>Difference: <strong>{comparison.scoreDifference >= 0 ? `+${comparison.scoreDifference}` : comparison.scoreDifference}</strong></span>}
           </div>
           <div className="ats-breakdown-grid">
             {(comparison.categoryDeltas || []).map((d) => (

@@ -22,10 +22,8 @@ public class TripaAiController {
     @Value("${gemini.api.key:${GEMINI_API_KEY:}}")
     private String geminiApiKey;
 
-    private static final List<String> GEMINI_MODELS = List.of(
-            "gemini-2.5-flash",
-            "gemini-2.0-flash"
-    );
+    @Value("${gemini.model:gemini-3.1-flash-lite}")
+    private String geminiModel;
 
     private static final String DEFAULT_SYSTEM_INSTRUCTION = """
             You are Tripa, a friendly and knowledgeable AI education assistant for the PrepPilot mock interview platform.
@@ -91,13 +89,14 @@ public class TripaAiController {
             String requestBody = objectMapper.writeValueAsString(bodyMap);
             HttpResponse<String> lastResponse = null;
 
-            for (String model : GEMINI_MODELS) {
+            for (String model : List.of(geminiModel)) {
                 String url = "https://generativelanguage.googleapis.com/v1beta/models/"
-                        + model + ":generateContent?key=" + geminiApiKey;
+                        + model + ":generateContent";
 
                 HttpRequest request = HttpRequest.newBuilder()
                         .uri(URI.create(url))
                         .header("Content-Type", "application/json")
+                        .header("x-goog-api-key", geminiApiKey)
                         .POST(HttpRequest.BodyPublishers.ofString(requestBody))
                         .timeout(Duration.ofSeconds(30))
                         .build();

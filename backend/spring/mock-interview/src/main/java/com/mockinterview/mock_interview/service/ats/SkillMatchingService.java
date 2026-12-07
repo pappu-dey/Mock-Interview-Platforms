@@ -198,22 +198,25 @@ public class SkillMatchingService {
             // Validate evidence is grounded in resume
             String evidence = m.getEvidence() != null ? m.getEvidence().trim() : "";
             String resumeSkill = m.getResumeSkill() != null ? m.getResumeSkill().trim() : "";
-            boolean evidenceGrounded = (!evidence.isBlank() && lowerRaw.contains(evidence.toLowerCase(Locale.ROOT)))
-                    || (!resumeSkill.isBlank() && normalizationService.containsSkill(parsed.getRawText(), resumeSkill));
-
-            if (!evidenceGrounded) {
+            String normalizedResumeSkill = normalizationService.normalizeSkill(resumeSkill);
+            boolean evidenceGrounded = !evidence.isBlank() && lowerRaw.contains(evidence.toLowerCase(Locale.ROOT))
+                    && !resumeSkill.isBlank() && normalizationService.containsSkill(evidence, resumeSkill);
+            boolean semantic = "PARTIAL".equalsIgnoreCase(m.getMatchType()) || "SEMANTIC".equalsIgnoreCase(m.getMatchType());
+            if (!evidenceGrounded || !semantic || m.getReason() == null || m.getReason().isBlank()
+                    || normalizationService.findPartialRelationship(canonicalReq, normalizedResumeSkill).isEmpty()) {
                 continue;
             }
-
-            boolean isPartial = "PARTIAL".equalsIgnoreCase(m.getMatchType()) || "SEMANTIC".equalsIgnoreCase(m.getMatchType());
+            String section = parsed.getSections().entrySet().stream()
+                    .filter(entry -> entry.getValue().toLowerCase(Locale.ROOT).contains(evidence.toLowerCase(Locale.ROOT)))
+                    .map(Map.Entry::getKey).findFirst().orElse("GENERAL");
             return SkillAnalysisDto.MatchedSkillItem.builder()
                     .requiredSkill(canonicalReq)
-                    .resumeSkill(resumeSkill.isBlank() ? canonicalReq : normalizationService.normalizeSkill(resumeSkill))
+                    .resumeSkill(normalizedResumeSkill)
                     .importance(importance)
-                    .status(isPartial ? RequirementStatus.PARTIALLY_MATCHED : RequirementStatus.MATCHED)
-                    .matchType(m.getMatchType() != null ? m.getMatchType().toUpperCase(Locale.ROOT) : "SEMANTIC")
-                    .section(m.getSection() != null ? m.getSection() : "GENERAL")
-                    .evidence(evidence.isBlank() ? normalizationService.findMatchedSnippet(parsed.getRawText(), resumeSkill) : evidence)
+                    .status(RequirementStatus.PARTIALLY_MATCHED)
+                    .matchType("PARTIAL")
+                    .section(section)
+                    .evidence(evidence)
                     .reason(m.getReason() != null ? m.getReason() : "Validated semantic match from resume evidence.")
                     .build();
         }

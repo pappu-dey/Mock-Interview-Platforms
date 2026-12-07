@@ -27,6 +27,14 @@ import java.util.regex.Pattern;
 @Service
 public class ResumeParserService {
 
+    private static final int MAX_DOCUMENT_PAGES = 30;
+    private static final int MAX_EXTRACTED_CHARACTERS = 150_000;
+
+    private static ResumeValidationException documentLimit() {
+        return new ResumeValidationException("The document exceeds the resume parsing limits.",
+                HttpStatus.PAYLOAD_TOO_LARGE, "DOCUMENT_LIMIT_EXCEEDED");
+    }
+
     private static final Pattern EMAIL_PATTERN = Pattern.compile("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}");
     private static final Pattern PHONE_PATTERN = Pattern.compile("(?:\\+?\\d{1,3}[\\s.-]?)?(?:\\(?\\d{2,4}\\)?[\\s.-]?)?\\d{3,5}[\\s.-]?\\d{4,5}");
     private static final Pattern LINKEDIN_PATTERN = Pattern.compile("(?:https?://)?(?:www\\.)?linkedin\\.com/in/[a-zA-Z0-9_-]+/?", Pattern.CASE_INSENSITIVE);
@@ -123,6 +131,7 @@ public class ResumeParserService {
             }
 
             int pageCount = document.getNumberOfPages();
+            if (pageCount > MAX_DOCUMENT_PAGES) throw documentLimit();
             int imageCount = countPdfImages(document);
 
             LayoutAwarePdfStripper stripper = new LayoutAwarePdfStripper();
@@ -191,6 +200,7 @@ public class ResumeParserService {
                         }
                     }
                 }
+                if (bodyText.length() > MAX_EXTRACTED_CHARACTERS) throw documentLimit();
             }
 
             StringBuilder headerFooterText = new StringBuilder();
@@ -203,6 +213,7 @@ public class ResumeParserService {
                 if (t != null && !t.isBlank()) headerFooterText.append(t.trim()).append('\n');
             }
 
+            if (bodyText.length() + headerFooterText.length() > MAX_EXTRACTED_CHARACTERS) throw documentLimit();
             String normalizedBody = normalizeLineBreaks(bodyText.toString());
             String normalizedHf = normalizeLineBreaks(headerFooterText.toString());
             String combined = (normalizedHf.isBlank() ? normalizedBody : normalizedHf + "\n" + normalizedBody).trim();
@@ -266,8 +277,11 @@ public class ResumeParserService {
         boolean brokenText = fullText.contains("\uFFFD") || hasAbnormalSymbolRatio(fullText);
         boolean unusualChars = containsUnusualSymbols(fullText);
         boolean excessiveWhitespace = Pattern.compile("(\\r?\\n\\s*){4,}").matcher(fullText).find();
-        String sanitized = sanitizeForAi(fullText, email, phone);
         String candidateName = extractCandidateName(fullText, email);
+        String sanitized = sanitizeForAi(fullText, email, phone);
+        if (candidateName != null && !candidateName.isBlank()) {
+            sanitized = sanitized.replace(candidateName, "[NAME_REDACTED]");
+        }
 
         return builder
                 .wordCount(countWords(fullText))
@@ -289,9 +303,12 @@ public class ResumeParserService {
                 .build();
     }
 
-    public String sanitizeForAi(String text, String email, String phone) {
+    public static String sanitizeForAi(String text, String email, String phone) {
         if (text == null) return "";
-        String sanitized = text;
+        String sanitized = text.replaceAll("(?im)^\\s*(?:home |residential |mailing )?address\\s*[:\\-].*$", "[ADDRESS_REDACTED]");
+        sanitized = LINKEDIN_PATTERN.matcher(sanitized).replaceAll("[PROFILE_REDACTED]");
+        sanitized = GITHUB_PATTERN.matcher(sanitized).replaceAll("[PROFILE_REDACTED]");
+        sanitized = PORTFOLIO_PATTERN.matcher(sanitized).replaceAll("[URL_REDACTED]");
         if (email != null) {
             sanitized = sanitized.replace(email, "[EMAIL_REDACTED]");
         }
@@ -434,12 +451,15 @@ public class ResumeParserService {
     private static class LayoutAwarePdfStripper extends PDFTextStripper {
         private int multiGapLines = 0;
         private int totalLines = 0;
+        private int extractedCharacters;
 
         LayoutAwarePdfStripper() {
         }
 
         @Override
         protected void writeString(String text, List<TextPosition> textPositions) throws IOException {
+            extractedCharacters += text.length();
+            if (extractedCharacters > MAX_EXTRACTED_CHARACTERS) throw documentLimit();
             totalLines++;
             if (textPositions != null && textPositions.size() > 4) {
                 float maxGap = 0f;
