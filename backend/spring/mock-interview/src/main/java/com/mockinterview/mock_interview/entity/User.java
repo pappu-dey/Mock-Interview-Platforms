@@ -32,9 +32,13 @@ public class User {
 
     @Column(name = "account_active", nullable = false, columnDefinition = "boolean default true")
     private Boolean active = true;
+    @Column(name = "email_verified", nullable = false)
+    private Boolean emailVerified = false;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private LocalDateTime createdAt;
+    @Column(name = "auth_version", nullable = false)
+    private long authVersion = 0;
 
     /**
      * Automatically set createdAt before every INSERT.

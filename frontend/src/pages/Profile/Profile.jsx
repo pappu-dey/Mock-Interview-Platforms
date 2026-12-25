@@ -1,3 +1,4 @@
+import { AuthForm } from '../Auth/AuthPage'
 /**
  * Profile.jsx — User Profile Page
  * ─────────────────────────────────────────────────────────────────────────────
@@ -182,6 +183,7 @@ function extractFieldsFromText(text) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export default function Profile({ user = {}, onLogout = () => { } }) {
+  const [emailVerified, setEmailVerified] = useState(null)
   const [editing, setEditing] = useState(false)
   const [toast, setToast] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -237,6 +239,7 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
 
       if (profileRes.status === 'fulfilled' && profileRes.value) {
         const data = profileRes.value
+        setEmailVerified(data.emailVerified)
         const filled = {
           fullName: data.fullName || '',
           phone: data.phone || '',
@@ -389,6 +392,7 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
   const handleLogout = () => {
     if (editing && isDirty && !window.confirm('You have unsaved changes. Log out anyway?')) return
     onLogout()
+    return true
   }
 
   // ── Resume upload → parsed for auto-fill, then handed to resumeService ───
@@ -958,11 +962,12 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
         {/* ═════════ ACCOUNT ═════════ */}
         <div className="profile-card">
           <div className="card-header"><h2>Account</h2></div>
+          <AuthForm initialMode="account" accountEmail={user.email} verified={emailVerified} />
           <div className="account-actions">
             <Button variant="ghost" size="sm"
-              onClick={() => showToast('Password reset email sent!')}
+              onClick={() => { if (handleLogout()) window.location.assign('/forgot-password') }}
               id="profile-reset-pwd-btn">
-              🔑 Reset Password
+              🔑 Sign out and reset password
             </Button>
             <Button variant="danger" size="sm"
               onClick={handleLogout} id="profile-logout-btn">

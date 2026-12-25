@@ -51,17 +51,20 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
                         // Public endpoints — no JWT required
+                        .requestMatchers("/api/auth/forgot-password").denyAll()
                         .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/companies/**", "/api/questions/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/companies/**", "/api/questions/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.PUT, "/api/companies/**", "/api/questions/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/companies/**", "/api/questions/**").hasRole("ADMIN")
                         .requestMatchers("/api/ai/**").permitAll()
-                        // Everything else (including /api/practice/**, /api/dashboard/**, /api/performance/**) requires a valid JWT
+                        // Everything else (including /api/practice/**, /api/dashboard/**,
+                        // /api/performance/**) requires a valid JWT
                         .anyRequest().authenticated())
 
                 .exceptionHandling(errors -> errors.defaultAuthenticationEntryPointFor(
-                        new org.springframework.security.web.authentication.HttpStatusEntryPoint(org.springframework.http.HttpStatus.UNAUTHORIZED),
+                        new org.springframework.security.web.authentication.HttpStatusEntryPoint(
+                                org.springframework.http.HttpStatus.UNAUTHORIZED),
                         request -> request.getRequestURI().startsWith(request.getContextPath() + "/api/resume")))
 
                 // Stateless session — no HttpSession, no cookies

@@ -72,7 +72,7 @@ export default function App() {
     setUser(currentUser)
     // After login, navigate to the dashboard unless already on /amiadmin or /admin
     if (authed && route !== '/amiadmin' && route !== '/admin') {
-      navigate('/dashboard')
+      navigate(authService.isAdmin() ? '/admin' : '/dashboard')
     }
   }
 
@@ -98,7 +98,7 @@ export default function App() {
   if (isAdminRoute) {
     if (!isAuthed) {
       // Not logged in → show login
-      page = <AuthPage onLoginSuccess={syncAuth} />
+      page = <AuthPage key={route} route={route} onLoginSuccess={syncAuth} />
     } else if (!isAdmin) {
       // Logged in but not an ADMIN role → show "you are not an admin"
       page = (
@@ -141,8 +141,8 @@ export default function App() {
       page = <Dashboard onNavigate={handleNavigate} onLogout={handleLogout} user={user} theme={theme} toggleTheme={toggleTheme} />
     }
   } else {
-    if (route === '/login' || route === '/register') {
-      page = <AuthPage onLoginSuccess={syncAuth} />
+    if (route === '/login' || route === '/register' || route === '/forgot-password') {
+      page = <AuthPage key={route} route={route} onLoginSuccess={syncAuth} />
     } else {
       // public default → landing page
       page = <LandingPage onNavigate={handleNavigate} />

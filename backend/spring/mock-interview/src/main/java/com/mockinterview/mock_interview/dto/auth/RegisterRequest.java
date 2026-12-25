@@ -5,6 +5,7 @@ public class RegisterRequest {
     private String email;
     private String password;
     private String role;
+    private String otp;
 
     public String getEmail() {
         return email;
@@ -28,5 +29,13 @@ public class RegisterRequest {
 
     public void setRole(String role) {
         this.role = role;
+    }
+
+    public String getOtp() {
+        return otp;
+    }
+
+    public void setOtp(String otp) {
+        this.otp = otp;
     }
 }

@@ -404,3 +404,51 @@ p a:hover { text-decoration: underline; }
   .brand { font-size: 1.7rem; }
   .form-container { padding: 2rem 1.5rem 1.75rem; }
 }
+
+.auth-fields {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  animation: auth-enter .2s ease-out;
+}
+@keyframes auth-enter {
+  from { opacity: 0; transform: translateY(5px); }
+}
+.auth-fields .form-toggle { margin: .5rem 0; }
+.auth-fields .form-toggle button { padding-inline: .45rem; }
+.auth-fields .forgot {
+  background: transparent;
+  border: 0;
+  color: var(--ink);
+  padding: .6rem;
+  cursor: pointer;
+}
+.auth-fields button:disabled { opacity: .6; cursor: default; }
+.otp-boxes {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(4px, 1.5vw, 10px);
+  margin-block: .85rem;
+}
+.otp-boxes input {
+  width: 100%;
+  min-width: 0;
+  padding: .75rem 0;
+  text-align: center;
+  font-weight: 600;
+  font-size: 1.35rem;
+  border-radius: .7rem;
+}
+.auth-fields time { font-variant-numeric: tabular-nums; }
+[data-theme="dark"] .auth-page,
+[data-theme="dark"] .auth-page .form-container,
+[data-theme="dark"] .auth-fields input {
+  background: var(--surface);
+  color: var(--ink);
+}
+[data-theme="dark"] .auth-fields .form-toggle { background: #393530; }
+[data-theme="dark"] .auth-fields .form-toggle button,
+[data-theme="dark"] .auth-fields .peek-btn { color: var(--ink); }

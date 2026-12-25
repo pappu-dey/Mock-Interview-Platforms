@@ -1,6 +1,5 @@
 package com.mockinterview.mock_interview.service.impl;
 
-import com.mockinterview.mock_interview.dto.auth.ForgotPasswordRequest;
 import com.mockinterview.mock_interview.dto.auth.LoginRequest;
 import com.mockinterview.mock_interview.dto.auth.LoginResponse;
 import com.mockinterview.mock_interview.dto.auth.RegisterRequest;
@@ -32,11 +31,11 @@ public class UserServiceImpl implements UserService {
     private final UserDetailsService userDetailsService;
 
     public UserServiceImpl(UserRepository userRepository,
-                           ProfileRepository profileRepository,
-                           PasswordEncoder passwordEncoder,
-                           JwtService jwtService,
-                           AuthenticationManager authenticationManager,
-                           UserDetailsService userDetailsService) {
+            ProfileRepository profileRepository,
+            PasswordEncoder passwordEncoder,
+            JwtService jwtService,
+            AuthenticationManager authenticationManager,
+            UserDetailsService userDetailsService) {
         this.userRepository = userRepository;
         this.profileRepository = profileRepository;
         this.passwordEncoder = passwordEncoder;
@@ -56,7 +55,7 @@ public class UserServiceImpl implements UserService {
         User user = new User();
         user.setEmail(request.getEmail());
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setRole(Role.valueOf(request.getRole().toUpperCase()));
+        user.setRole(Role.STUDENT);
         user.setCreatedAt(LocalDateTime.now());
 
         User savedUser = userRepository.save(user);
@@ -78,9 +77,7 @@ public class UserServiceImpl implements UserService {
         authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
                         request.getEmail(),
-                        request.getPassword()
-                )
-        );
+                        request.getPassword()));
 
         // 2. Load UserDetails (Spring Security principal)
         UserDetails userDetails = userDetailsService.loadUserByUsername(request.getEmail());
@@ -98,18 +95,5 @@ public class UserServiceImpl implements UserService {
                 .orElse("");
 
         return new LoginResponse(jwtToken, "Login successful", user.getRole().name(), fullName);
-    }
-
-    // ─── Forgot Password ─────────────────────────────────────────────────────────
-
-    @Override
-    public RegisterResponse forgotPassword(ForgotPasswordRequest request) {
-        User user = userRepository.findByEmail(request.getEmail())
-                .orElseThrow(() -> new RuntimeException("No user found with email: " + request.getEmail()));
-
-        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
-        userRepository.save(user);
-
-        return new RegisterResponse("Password reset successfully! You can now log in.");
     }
 }

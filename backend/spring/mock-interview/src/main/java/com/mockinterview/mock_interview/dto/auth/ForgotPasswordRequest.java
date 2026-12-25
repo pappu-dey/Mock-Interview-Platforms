@@ -1,30 +1,12 @@
 package com.mockinterview.mock_interview.dto.auth;
 
+import lombok.Getter;
+import lombok.Setter;
+
+@Getter
+@Setter
 public class ForgotPasswordRequest {
 
-    private String email;
+    private String resetToken;
     private String newPassword;
-
-    public ForgotPasswordRequest() {}
-
-    public ForgotPasswordRequest(String email, String newPassword) {
-        this.email = email;
-        this.newPassword = newPassword;
-    }
-
-    public String getEmail() {
-        return email;
-    }
-
-    public void setEmail(String email) {
-        this.email = email;
-    }
-
-    public String getNewPassword() {
-        return newPassword;
-    }
-
-    public void setNewPassword(String newPassword) {
-        this.newPassword = newPassword;
-    }
 }
