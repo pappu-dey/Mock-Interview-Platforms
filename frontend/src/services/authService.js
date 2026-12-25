@@ -17,7 +17,8 @@ async function post(path, body, account = false) {
     headers.Authorization = 'Bearer ' + token
   }
   const base = account ? '/api/account/email-verification/' : '/api/auth/'
-  const response = await fetch(API_BASE_URL + base + path, {
+  const request = account ? sessionFetch : fetch
+  const response = await request(API_BASE_URL + base + path, {
     method: 'POST', headers, body: JSON.stringify(body),
   })
   const { status } = response
@@ -29,7 +30,13 @@ async function post(path, body, account = false) {
     })
   }
   if (!response.ok) {
-    if (account && [401, 403].includes(status)) throw new Error('Please sign in again.')
+    if (status === 403) throw new Error('Access denied. Please check your permissions.')
+    if (account && status === 401) throw new Error('Please sign in again.')
+    if (path === 'reset-password' && [400, 401].includes(status)) {
+      throw Object.assign(new Error('Invalid or expired reset token. Request a new code.'), { restart: true })
+    }
+    if (path === 'register') throw new Error('Could not create account. Check the code or request a new one.')
+    if (status === 400 && path.startsWith('send-')) throw new Error('Check your email address and try again.')
     if (status >= 500 || [404, 405].includes(status)) throw new Error(unavailable)
     if (path === 'login') throw new Error('Sign-in failed. Check your email and password.')
     if (path.startsWith('verify')) throw new Error('Invalid or expired OTP. Try again or request another code.')
@@ -59,17 +66,41 @@ function clearSession() {
   Object.values(KEYS).forEach((k) => localStorage.removeItem(k))
 }
 
-/**
- * Returns true if a JWT token exists in localStorage.
- * NOTE: this is a client-side check only — the token is NOT re-verified here.
- */
+// Decode expiry for UI timing only. Spring validates the signature and permissions.
+function expiresAt(token) {
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3 || !parts.every(Boolean)) return 0
+    const payload = JSON.parse(atob(parts[1].replaceAll('-', '+').replaceAll('_', '/')))
+    return Number.isFinite(payload.exp) ? payload.exp * 1000 : 0
+  } catch {
+    return 0
+  }
+}
+
 function isAuthenticated() {
   const token = localStorage.getItem(KEYS.TOKEN)
-  if (token === 'mock-jwt-token-for-test-user') {
-    clearSession()
-    return false
+  if (expiresAt(token) > Date.now()) return true
+  clearSession()
+  return false
+}
+
+function expireSession(token) {
+  if (!token || token !== localStorage.getItem(KEYS.TOKEN)) return
+  clearSession()
+  if (typeof window !== 'undefined') window.location.replace('/login')
+}
+
+export async function sessionFetch(url, options) {
+  const token = localStorage.getItem(KEYS.TOKEN)
+  const response = await fetch(url, options)
+  // Spring can reject an unauthenticated request with 403. A role denial
+  // on an admin resource alone is not a reason to discard a valid session.
+  if (response.status === 401 || (response.status === 403 &&
+      /\/api\/(account|dashboard|profile|resume|performance|practice)(?:[/?]|$)/.test(url))) {
+    expireSession(token)
   }
-  return Boolean(token)
+  return response
 }
 
 /**
@@ -101,20 +132,21 @@ function requireValue(value) {
 }
 
 function startSession(data, email) {
-  requireValue(data.token)
+  if (expiresAt(data.token) <= Date.now()) throw new Error(unavailable)
+  requireValue(data.message)
+  if (typeof data.fullName !== 'string') throw new Error(unavailable)
   if (typeof data.role !== 'string' || !/^(ROLE_)?(STUDENT|ADMIN|COMPANY)$/i.test(data.role)) throw new Error(unavailable)
   localStorage.removeItem('mock_practice_state')
   saveSession({ ...data, email })
   return { ...data, email }
 }
 
-// Public OTP contracts are pending Spring support. Never fall back to email-only recovery.
 async function sendOtp(purpose, email) {
   const data = purpose === 'account'
     ? await post('send', undefined, true)
     : await post('send-' + purpose + '-otp', { email })
   requireValue(data.message)
-  return { verified: purpose === 'account' && data.message === 'Email already verified' }
+  return { message: data.message, verified: purpose === 'account' && data.message === 'Email already verified' }
 }
 
 async function verifyOtp(purpose, email, otp) {
@@ -123,15 +155,15 @@ async function verifyOtp(purpose, email, otp) {
     if (data.message !== 'Email verified successfully') throw new Error(unavailable)
     return
   }
+  if (!['login', 'reset'].includes(purpose)) throw new Error('Invalid verification purpose.')
   const data = await post('verify-' + purpose + '-otp', { email, otp })
   if (purpose === 'login') return startSession(data, email)
-  return requireValue(purpose === 'signup' ? data.signupToken : data.resetToken)
+  return requireValue(data.resetToken)
 }
 
-async function register(email, password, role, signupToken) {
-  requireValue(signupToken)
-  if (!['student', 'company'].includes(role)) throw new Error('Invalid account type.')
-  const data = await post('register', { email, password, role, signupToken })
+// Registration consumes the signup OTP atomically.
+async function register(email, password, otp) {
+  const data = await post('register', { email, password, otp })
   requireValue(data.message)
 }
 
@@ -139,6 +171,7 @@ async function resetPassword(resetToken, newPassword) {
   requireValue(resetToken)
   const data = await post('reset-password', { resetToken, newPassword })
   requireValue(data.message)
+  clearSession()
 }
 
 async function login(email, password) {
@@ -147,5 +180,5 @@ async function login(email, password) {
 
 export default {
   login, register, sendOtp, verifyOtp, resetPassword,
-  logout: clearSession, clearSession, isAuthenticated, isAdmin, getCurrentUser,
+  expiresAt, expireSession, logout: clearSession, clearSession, isAuthenticated, isAdmin, getCurrentUser,
 }

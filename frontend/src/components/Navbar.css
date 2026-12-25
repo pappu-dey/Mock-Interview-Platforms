@@ -307,3 +307,8 @@
   .navbar__links     { display: none; }
   .navbar__hamburger { display: flex; }
 }
+
+@media (max-width: 480px) {
+  /* Both actions remain available in the mobile menu. */
+  #navbar-login-btn, #navbar-register-btn { display: none; }
+}

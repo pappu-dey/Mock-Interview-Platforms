@@ -1,3 +1,4 @@
+import { sessionFetch } from '../services/authService.js'
 /**
  * api/api.js — Authenticated fetch helper
  *
@@ -19,15 +20,12 @@ export async function authFetch(path, options = {}) {
     ...(options.headers || {}),
   }
 
-  const res = await fetch(`${API_BASE_URL}${path}`, {
+  const res = await sessionFetch(`${API_BASE_URL}${path}`, {
     ...options,
     headers,
   })
 
   if (!res.ok) {
-    if (res.status === 401) {
-      localStorage.removeItem('jwt_token')
-    }
     const errBody = await res.json().catch(() => ({}))
     const error = new Error(errBody.message || errBody.error || `Request failed with status ${res.status}`)
     error.status = res.status

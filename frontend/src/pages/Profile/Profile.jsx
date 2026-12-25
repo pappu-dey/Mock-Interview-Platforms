@@ -962,7 +962,16 @@ export default function Profile({ user = {}, onLogout = () => { } }) {
         {/* ═════════ ACCOUNT ═════════ */}
         <div className="profile-card">
           <div className="card-header"><h2>Account</h2></div>
-          <AuthForm initialMode="account" accountEmail={user.email} verified={emailVerified} />
+          <AuthForm initialMode="account" accountEmail={user.email} verified={emailVerified}
+            onVerified={async () => {
+              setEmailVerified(true)
+              try {
+                const data = await profileService.getProfile()
+                if (typeof data.emailVerified === 'boolean') setEmailVerified(data.emailVerified)
+              } catch {
+                showToast('Email verified. Could not refresh profile.')
+              }
+            }} />
           <div className="account-actions">
             <Button variant="ghost" size="sm"
               onClick={() => { if (handleLogout()) window.location.assign('/forgot-password') }}

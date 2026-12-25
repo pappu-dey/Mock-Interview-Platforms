@@ -1,3 +1,4 @@
+import { sessionFetch } from './authService.js'
 /**
  * services/resumeService.js
  * ─────────────────────────────────────────────────────────────────────────────
@@ -19,9 +20,6 @@ function getAuthHeaders(includeJson = true) {
 
 async function handleResponse(res, fallbackMsg) {
   if (res.status === 401 || res.status === 403) {
-    if (res.status === 401) {
-      localStorage.removeItem(TOKEN_KEY)
-    }
     const data = await res.json().catch(() => ({}))
     const err = new Error(data.message || data.error || (res.status === 401 ? 'Session expired. Please log in again.' : 'Access denied.'))
     err.status = res.status
@@ -44,7 +42,7 @@ async function uploadResume(file) {
   const formData = new FormData()
   formData.append('file', file)
 
-  const res = await fetch(`${BASE_URL}/upload`, {
+  const res = await sessionFetch(`${BASE_URL}/upload`, {
     method: 'POST',
     headers: getAuthHeaders(false),
     body: formData,
@@ -53,7 +51,7 @@ async function uploadResume(file) {
 }
 
 async function getResume() {
-  const res = await fetch(BASE_URL, {
+  const res = await sessionFetch(BASE_URL, {
     method: 'GET',
     headers: getAuthHeaders(true),
   })
@@ -62,7 +60,7 @@ async function getResume() {
 }
 
 async function listResumes() {
-  const res = await fetch(`${BASE_URL}/list`, {
+  const res = await sessionFetch(`${BASE_URL}/list`, {
     method: 'GET',
     headers: getAuthHeaders(true),
   })
@@ -74,7 +72,7 @@ async function openResume(resume) {
   const preview = isPdf ? window.open('', '_blank') : null
   if (preview) preview.opener = null
   try {
-    const res = await fetch(`${BASE_URL}/${resume.resumeId}/content`, { headers: getAuthHeaders(false) })
+    const res = await sessionFetch(`${BASE_URL}/${resume.resumeId}/content`, { headers: getAuthHeaders(false) })
     if (!res.ok) await handleResponse(res, 'Could not open resume')
     const file = new Blob([await res.arrayBuffer()], { type: isPdf ? 'application/pdf' : 'application/octet-stream' })
     const url = URL.createObjectURL(file)
@@ -94,7 +92,7 @@ async function openResume(resume) {
 }
 
 async function deleteResume() {
-  const res = await fetch(BASE_URL, {
+  const res = await sessionFetch(BASE_URL, {
     method: 'DELETE',
     headers: getAuthHeaders(false),
   })
@@ -103,7 +101,7 @@ async function deleteResume() {
 }
 
 async function deleteResumeById(resumeId) {
-  const res = await fetch(`${BASE_URL}/${resumeId}`, {
+  const res = await sessionFetch(`${BASE_URL}/${resumeId}`, {
     method: 'DELETE',
     headers: getAuthHeaders(false),
   })
@@ -112,7 +110,7 @@ async function deleteResumeById(resumeId) {
 }
 
 async function analyzeResume(payload) {
-  const res = await fetch(`${BASE_URL}/analyze`, {
+  const res = await sessionFetch(`${BASE_URL}/analyze`, {
     method: 'POST',
     headers: getAuthHeaders(true),
     body: JSON.stringify(payload),
@@ -121,7 +119,7 @@ async function analyzeResume(payload) {
 }
 
 async function getAnalysis(analysisId) {
-  const res = await fetch(`${BASE_URL}/analysis/${analysisId}`, {
+  const res = await sessionFetch(`${BASE_URL}/analysis/${analysisId}`, {
     method: 'GET',
     headers: getAuthHeaders(true),
   })
@@ -129,7 +127,7 @@ async function getAnalysis(analysisId) {
 }
 
 async function getAnalysisHistory(page = 0, size = 10) {
-  const res = await fetch(`${BASE_URL}/analysis/history?page=${page}&size=${size}`, {
+  const res = await sessionFetch(`${BASE_URL}/analysis/history?page=${page}&size=${size}`, {
     method: 'GET',
     headers: getAuthHeaders(true),
   })
@@ -137,7 +135,7 @@ async function getAnalysisHistory(page = 0, size = 10) {
 }
 
 async function deleteAnalysis(analysisId) {
-  const res = await fetch(`${BASE_URL}/analysis/${analysisId}`, {
+  const res = await sessionFetch(`${BASE_URL}/analysis/${analysisId}`, {
     method: 'DELETE',
     headers: getAuthHeaders(false),
   })
@@ -146,7 +144,7 @@ async function deleteAnalysis(analysisId) {
 }
 
 async function compareAnalyses(previousAnalysisId, currentAnalysisId) {
-  const res = await fetch(`${BASE_URL}/analysis/compare`, {
+  const res = await sessionFetch(`${BASE_URL}/analysis/compare`, {
     method: 'POST',
     headers: getAuthHeaders(true),
     body: JSON.stringify({ previousAnalysisId, currentAnalysisId }),
@@ -155,7 +153,7 @@ async function compareAnalyses(previousAnalysisId, currentAnalysisId) {
 }
 
 async function rewriteBullet(payload) {
-  const res = await fetch(`${BASE_URL}/analysis/rewrite`, {
+  const res = await sessionFetch(`${BASE_URL}/analysis/rewrite`, {
     method: 'POST',
     headers: getAuthHeaders(true),
     body: JSON.stringify(payload),
