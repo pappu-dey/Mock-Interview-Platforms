@@ -12,8 +12,6 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import jakarta.mail.internet.InternetAddress;
 import java.nio.charset.StandardCharsets;
@@ -21,8 +19,6 @@ import java.util.Locale;
 
 @Service
 public class SignupOtpService {
-
-    private static final Logger log = LoggerFactory.getLogger(SignupOtpService.class);
 
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
@@ -75,15 +71,10 @@ public class SignupOtpService {
             return;
         }
 
-        try {
-            otpService.sendOtp(
-                    email,
-                    "User",
-                    OtpPurpose.SIGNUP);
-        } catch (RuntimeException e) {
-            log.warn("Signup OTP delivery not completed: {}",
-                    e.getClass().getSimpleName());
-        }
+        otpService.sendOtp(
+                email,
+                "User",
+                OtpPurpose.SIGNUP);
     }
 
     @Transactional

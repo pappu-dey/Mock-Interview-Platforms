@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import './AuthPage.css'
+import profileService from '../../services/profileService'
 import authService from '../../services/authService'
 import OtpInput, { Countdown } from './OtpInput'
 
@@ -147,7 +148,16 @@ export function AuthForm({ initialMode, accountEmail = '', verified, onVerified,
     setBusy(true)
     try {
       if (passwordLogin) {
-        await authService.login(address, password)
+        const session = await authService.login(address, password)
+        if (session.role === 'STUDENT') {
+          // A profile outage must not lock a student out of password login.
+          const profile = await profileService.getProfile().catch(() => null)
+          if (!authService.isAuthenticated()) return
+          if (profile?.emailVerified === false) {
+            changeMode('account')
+            return
+          }
+        }
         onLoginSuccess()
       } else if (step === 'new') {
         await authService.resetPassword(resetToken, password)
@@ -194,7 +204,13 @@ export function AuthForm({ initialMode, accountEmail = '', verified, onVerified,
   }
 
   if (account && (verified === true || step === 'done')) {
-    return <VerificationStatus email={address} verified />
+    return <>
+      <VerificationStatus email={address} verified />
+      {onLoginSuccess && <>
+        <p role="status">Email verified. You can use OTP next time you sign in.</p>
+        <button className="submit-btn" onClick={onLoginSuccess}>Continue to dashboard</button>
+      </>}
+    </>
   }
   if (step === 'done') return <div className="form">
     <p className="alert alert-success" role="status">{signup
@@ -210,7 +226,11 @@ export function AuthForm({ initialMode, accountEmail = '', verified, onVerified,
 
   return <form onSubmit={submit} aria-busy={busy}>
     <fieldset className="form auth-fields" disabled={busy} key={mode + step}>
-      {account ? <VerificationStatus email={address} verified={verified} />
+      {account && onLoginSuccess && <>
+        <h2>Enable OTP login</h2>
+        <p>You are signed in. Verify your email once to use a code on future visits.</p>
+      </>}
+      {account ? <VerificationStatus email={address} verified={onLoginSuccess ? false : verified} />
         : mode === 'reset' ? <h2>Reset password</h2>
         : !checking && <>
           <Choices label="Account access" options={{ password: 'Login', signup: 'Sign up' }}
@@ -226,7 +246,7 @@ export function AuthForm({ initialMode, accountEmail = '', verified, onVerified,
         <small>Step {current + 1} of {steps.length} &middot; {steps[current]}</small>
         <progress aria-label="Progress" value={current + 1} max={steps.length} />
       </div>}
-      {mode === 'login' && !checking && <small>OTP login requires an active student account with a verified email.</small>}
+      {mode === 'login' && !checking && <small>OTP login requires an active student account with a verified email. Already have an older account? Sign in with your password first to verify your email.</small>}
       {signup && !checking && <small>Create a student account.</small>}
       {step === 'details' && !account && <>
         <label className="field-label" htmlFor="auth-email">Email</label>
@@ -250,6 +270,7 @@ export function AuthForm({ initialMode, accountEmail = '', verified, onVerified,
       {passwordLogin && <button className="forgot" type="button" onClick={() => onNavigate('/forgot-password')}>Forgot password?</button>}
       {checking && <>
         <p role="status">{sent.message} <strong>{address}</strong></p>
+        {mode === 'login' && <small>No code? Sign in with your password and verify your email first.</small>}
         <OtpInput key={sent.at} digits={digits} onChange={next => { setDigits(next); setError('') }} />
         {expiry ? <small>Codes last 5 minutes. Time left: <Countdown seconds={expiry} /></small>
           : <p role="alert">OTP expired. Request a new code.</p>}
@@ -267,6 +288,8 @@ export function AuthForm({ initialMode, accountEmail = '', verified, onVerified,
           setStep('details'); setDigits(emptyCode); setError('')
         }}>Change email</button>}
       </>}
+      {account && onLoginSuccess && <button type="button" className="forgot"
+        onClick={onLoginSuccess}>Skip for now</button>}
       {mode !== 'password' && !account && <button type="button" className="forgot"
         onClick={() => mode === 'login' ? changeMode('password') : onNavigate('/login')}>Back to password login</button>}
     </fieldset>

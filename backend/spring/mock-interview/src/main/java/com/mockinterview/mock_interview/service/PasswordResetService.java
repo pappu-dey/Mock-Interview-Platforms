@@ -11,8 +11,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import java.security.SecureRandom;
 import java.security.MessageDigest;
@@ -22,8 +20,6 @@ import java.util.HexFormat;
 
 @Service
 public class PasswordResetService {
-
-    private static final Logger log = LoggerFactory.getLogger(PasswordResetService.class);
 
     private final UserRepository userRepository;
     private final OtpService otpService;
@@ -66,13 +62,8 @@ public class PasswordResetService {
             return;
         }
 
-        try {
-            otpService.sendOtp(
-                    email, "User", OtpPurpose.RESET_PASSWORD);
-        } catch (RuntimeException e) {
-            log.warn("Password reset OTP delivery failed: {}",
-                    e.getClass().getSimpleName());
-        }
+        otpService.sendOtp(
+                email, "User", OtpPurpose.RESET_PASSWORD);
     }
 
     private String generateResetToken() {

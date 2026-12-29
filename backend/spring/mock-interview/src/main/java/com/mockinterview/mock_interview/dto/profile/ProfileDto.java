@@ -6,6 +6,11 @@ package com.mockinterview.mock_interview.dto.profile;
  */
 public class ProfileDto {
 
+    // Read from the authenticated account. Profile updates cannot verify email.
+    private Boolean emailVerified;
+    public Boolean getEmailVerified() { return emailVerified; }
+    public void setEmailVerified(Boolean emailVerified) { this.emailVerified = emailVerified; }
+
     private Integer profileId;
     private Integer userId;
     private String fullName;

@@ -14,16 +14,12 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 import jakarta.mail.internet.InternetAddress;
 import java.util.Locale;
 
 @Service
 public class OtpLoginService {
-
-    private static final Logger log = LoggerFactory.getLogger(OtpLoginService.class);
 
     private final UserRepository userRepository;
     private final ProfileRepository profileRepository;
@@ -108,13 +104,8 @@ public class OtpLoginService {
                 .filter(name -> !name.isBlank())
                 .orElse("User");
 
-        try {
-            otpService.sendOtp(
-                    email, fullName, OtpPurpose.LOGIN);
-        } catch (RuntimeException e) {
-            log.warn("Login OTP delivery was not completed: {}",
-                    e.getClass().getSimpleName());
-        }
+        otpService.sendOtp(
+                email, fullName, OtpPurpose.LOGIN);
     }
 
     public LoginResponse verifyLoginOtp(

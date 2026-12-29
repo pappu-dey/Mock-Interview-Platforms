@@ -25,14 +25,15 @@ public class ProfileController {
     /**
      * GET /api/profile
      * Returns the logged-in user's profile data.
-     * Returns an empty ProfileDto (all nulls) if the profile hasn't been filled yet.
+     * Includes account verification even when the profile has not been filled out.
      */
     @GetMapping
     public ResponseEntity<ProfileDto> getProfile(
             @AuthenticationPrincipal UserDetails userDetails) {
 
-        Integer userId = resolveUserId(userDetails);
-        ProfileDto dto = profileService.getProfile(userId);
+        User user = resolveUser(userDetails);
+        ProfileDto dto = profileService.getProfile(user.getUserId());
+        dto.setEmailVerified(Boolean.TRUE.equals(user.getEmailVerified()));
         return ResponseEntity.ok(dto);
     }
 
@@ -46,16 +47,16 @@ public class ProfileController {
             @AuthenticationPrincipal UserDetails userDetails,
             @RequestBody ProfileDto dto) {
 
-        Integer userId   = resolveUserId(userDetails);
-        ProfileDto saved = profileService.saveProfile(userId, dto);
+        User user = resolveUser(userDetails);
+        ProfileDto saved = profileService.saveProfile(user.getUserId(), dto);
+        saved.setEmailVerified(Boolean.TRUE.equals(user.getEmailVerified()));
         return ResponseEntity.ok(saved);
     }
 
     // ─── helper — look up user_id from the email stored in the JWT subject ────────
-    private Integer resolveUserId(UserDetails userDetails) {
+    private User resolveUser(UserDetails userDetails) {
         String email = userDetails.getUsername();   // JWT subject = email
-        User user = userRepository.findByEmail(email)
+        return userRepository.findByEmail(email)
                 .orElseThrow(() -> new RuntimeException("Authenticated user not found in DB: " + email));
-        return user.getUserId();
     }
 }

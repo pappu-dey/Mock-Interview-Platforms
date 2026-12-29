@@ -1,6 +1,10 @@
 package com.mockinterview.mock_interview.service;
 
 import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -22,6 +26,8 @@ import javax.crypto.spec.SecretKeySpec;
 
 @Service
 public class OtpService {
+
+    private static final Logger log = LoggerFactory.getLogger(OtpService.class);
 
     private final EmailOtpRepository otpRepository;
     private final EmailService emailService;
@@ -81,7 +87,20 @@ public class OtpService {
     public void sendOtp(String email, String name,
             OtpPurpose purpose) {
 
-        email = email.trim().toLowerCase(Locale.ROOT);
+        try {
+            issueCode(email.trim().toLowerCase(Locale.ROOT), name, purpose);
+        } catch (ResponseStatusException ex) {
+            throw ex;
+        } catch (RuntimeException ex) {
+            // Avoid exposing SMTP details, recipient addresses or SQL parameters.
+            Throwable cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(ex);
+            log.error("OTP delivery failed for {} ({})", purpose, cause.getClass().getSimpleName());
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,
+                    "Unable to send a code right now. Please try again later.");
+        }
+    }
+
+    private void issueCode(String email, String name, OtpPurpose purpose) {
 
         LocalDateTime now = LocalDateTime.now(ZoneOffset.UTC);
 
@@ -93,7 +112,9 @@ public class OtpService {
                 now.isBefore(record.getCreatedAt()
                         .plusSeconds(resendSeconds))) {
 
-            throw new IllegalStateException(
+            // A public retry must not disclose whether this email has a pending code.
+            if (purpose != OtpPurpose.EMAIL_VERIFICATION) return;
+            throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,
                     "Please wait before requesting another OTP");
         }
 
